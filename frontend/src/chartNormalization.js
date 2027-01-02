@@ -289,6 +289,9 @@ export function repairChartJson(source) {
     }
   }
   text = lines.join('\n')
+    // Repair only the recurring `color}:` typo and a missing comma before a new object property.
+    .replace(/,\s*color\s*}\s*:/gi, ', \"color\":')
+    .replace(/([}\]])(\s*\n[ \t]*\"[^\"]+\"[ \t]*:)/g, '$1,$2')
     .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
     .replace(/,\s*([}\]])/g, '$1')
 
