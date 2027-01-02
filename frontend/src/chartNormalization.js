@@ -60,7 +60,7 @@ function transposeDatasets(datasets, labels, xKey) {
 export function normalizeChartPayload(value) {
   if (!isRecord(value)) return value
   const spec = { ...value }
-  if (spec.type === undefined) spec.type = spec.chartType ?? spec.kind
+  if (spec.type === undefined && (spec.chartType !== undefined || spec.kind !== undefined)) spec.type = spec.chartType ?? spec.kind
   const rawType = String(spec.type ?? spec.chartType ?? spec.kind ?? '').toLowerCase().replace(/[\s-]+/g, '_')
   if (!CHART_TYPES.has(rawType)) return spec
 
