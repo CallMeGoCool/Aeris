@@ -104,7 +104,7 @@ function normalizeGeometrySpec(value: unknown): GeometrySpec | null {
   for (const raw of source.shapes) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
     const item = raw as Record<string, unknown>
-    const type = String(item.type ?? '').toLowerCase()
+    const type = String(item.type ?? '').toLowerCase() as GeometryShape['type']
     const label = typeof item.label === 'string' && item.label.length <= 80 ? item.label : undefined
     const color = typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color) ? item.color : undefined
     if (type === 'point' && validCoordinate(item.x) && validCoordinate(item.y)) shapes.push({ type, x: item.x, y: item.y, ...(label ? { label } : {}), ...(color ? { color } : {}) })
@@ -152,7 +152,7 @@ function normalizeGeometrySpec(value: unknown): GeometrySpec | null {
     if (!raw || typeof raw !== 'object') return null
     const item = raw as Record<string, unknown>
     const text = typeof item.label === 'string' ? item.label.trim().slice(0, 80) : ''
-    const pair = String(item.position ?? '').match(/([A-Za-z])[^A-Za-z]*([A-Za-z])/)
+    const pair = String(item.position ?? '').match(/([A-Za-z])([A-Za-z])$/)
     return text && pair ? { text, a: pair[1].toUpperCase(), b: pair[2].toUpperCase() } : null
   }).filter((item): item is { text: string; a: string; b: string } => !!item)
   if (vertices.length === 3 && dimensionPairs.length) {
