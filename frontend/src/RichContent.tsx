@@ -456,12 +456,12 @@ function normalizeMultiExpressionPlot(spec: Record<string, unknown>): Record<str
     // Accept only a small, explicit Math.* subset, then hand it to Aeris'
     // arithmetic parser. No generated JavaScript is evaluated.
     const expression = item.function
-      .replace(/\\bMath\\.(sin|cos|tan|sqrt|abs|log|exp)\\b/gi, '$1')
-      .replace(/\\bMath\\.PI\\b/g, 'pi')
+      .replace(/\bMath\.(sin|cos|tan|sqrt|abs|log|exp)\b/gi, '$1')
+      .replace(/\bMath\.PI\b/g, 'pi')
     try {
       const fn = compileNumericExpression(expression, new Set(['x']))
       const rawName = typeof item.name === 'string' ? item.name : expression
-      const name = rawName.replace(/\\$/g, '').replace(/\\\\(?:sin|cos|tan)/g, (token) => token.slice(1)).slice(0, 80)
+      const name = rawName.replace(/\$/g, '').replace(/\\(?:sin|cos|tan)/g, (token) => token.slice(1)).slice(0, 80)
       return { key: 'series_' + (index + 1), name, fn }
     } catch { return null }
   })
