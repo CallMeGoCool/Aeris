@@ -101,7 +101,7 @@ function canonicalizeFields(record, aliases) {
 }
 function canonicalizeChartSpec(source) {
   const spec = canonicalizeFields(source, {
-    charttype: 'chartType', datapoints: 'dataPoints', dataseries: 'dataSeries',
+    type: 'type', charttype: 'chartType', title: 'title', data: 'data', labels: 'labels', values: 'values', datasets: 'datasets', series: 'series', datapoints: 'dataPoints', dataseries: 'dataSeries',
     xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
     xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey',
     valuekey: 'valueKey', yaxisleft: 'yAxisLeft', yaxisright: 'yAxisRight',
@@ -130,8 +130,9 @@ function normalizeDataSeries(spec) {
     const key = String(point.x)
     if (!labels.includes(key)) labels.push(key)
   }
+  const usedKeys = new Set(['label'])
   const series = spec.dataSeries.map((item, index) => {
-    const key = uniqueKey(item.key ?? item.name ?? item.label, new Set(), 'series_' + (index + 1))
+    const key = uniqueKey(item.key ?? item.name ?? item.label, usedKeys, 'series_' + (index + 1))
     const axisIndex = item.axisIndex
     const axis = axisIndex === 1 || axisIndex === 2 || item.yAxisId === 'right' || item.yAxisId === 'y2' ? 'right'
       : axisIndex === 0 || axisIndex === -1 || item.yAxisId === 'left' || item.yAxisId === 'y1' ? 'left' : undefined
