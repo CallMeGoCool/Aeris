@@ -438,7 +438,7 @@ function normalizeChartSpec(value: unknown): unknown {
     horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' }, horizontalbar: { type: 'bar', layout: 'horizontal' },
     stacked_bar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true },
     grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, scatterplot: { type: 'scatter' }, bubble_chart: { type: 'bubble' },
-    stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, stacked_bar: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
+    stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
   }
   const alias = aliases[rawType]
   const normalizedSpec = alias
