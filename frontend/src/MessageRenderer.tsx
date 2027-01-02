@@ -44,7 +44,7 @@ function isChartPayload(code: string): boolean {
 }
 function isDiagramPayload(code: string): boolean {
   const sample = code.trim()
-  if (/^\\s*vennDiagram\\b/i.test(sample)) return true
+  if (/^\s*vennDiagram\b/i.test(sample)) return true
   if (/^(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(sample)) return true
   // Mermaid supports many diagram families. Detect the directive even when a
   // model forgets to label its fenced block as ```mermaid.
