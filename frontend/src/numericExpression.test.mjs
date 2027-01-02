@@ -23,3 +23,8 @@ test('rejects unsupported tokens and unknown variables', () => {
   assert.throws(() => compileNumericExpression('x + window.alert(1)'), /Unsupported expression syntax|Unknown variable/)
   assert.throws(() => compileNumericExpression('x + secret'), /Unknown variable/)
 })
+
+test('preserves scientific notation while supporting implicit multiplication', () => {
+  const fn = compileNumericExpression('1e-3*x + 2x')
+  assert.ok(Math.abs(fn({ x: 2 }) - 4.002) < 1e-10)
+})
