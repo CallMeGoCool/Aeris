@@ -120,7 +120,7 @@ test('repairs missing outer braces on one-line year rows without altering comple
     '    {"year":"2019","coal":{"value":654},"nuclear":{"value":9}',
     '  ]',
     '}',
-  ].join('\\n')
+  ].join('\n')
   const repaired = repairChartJson(source)
   const parsed = JSON.parse(repaired)
   assert.equal(parsed.data.length, 3)
