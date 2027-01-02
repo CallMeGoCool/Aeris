@@ -39,7 +39,7 @@ omits the `mermaid` fence label. Common supported Mermaid families include:
 
 Aeris also accepts the older `vennDiagram ...` shorthand and converts it to
 its native Venn renderer. HTML line breaks accidentally included in Mermaid
-labels are normalized before parsing. Invalid source stays inside the diagram
+labels and standalone `//` comment lines are normalized to Mermaid syntax before parsing. The renderer does not guess a different diagram family when the model emits the wrong one; it validates and renders the declared Mermaid family. Invalid source stays inside the diagram
 card; Mermaid parser diagnostics are not injected into the chat page.
 
 For simple mathematical sketches, use a fenced `geometry` block with JSON.
@@ -112,7 +112,7 @@ Function plots and calculators use a small arithmetic expression parser; they
 do not use `eval`, `Function`, or execute model-supplied JavaScript. Function
 plots accept common notation such as `y = x² - 4x + 3`, implicit multiplication
 (`4x`, `2(x+1)`), and standard operators; unsupported syntax is rejected safely.
-The parser has dedicated regression tests included in `npm run test:charts`.
+Quadratic plots also mark detected real roots and the turning point when they fall within the plotted range. The parser has dedicated regression tests included in `npm run test:charts`.
 Parameters are bounded and calculations happen locally in the browser.
 
 Timeline blocks accept both `tasks` and common model-generated `events` fields;
