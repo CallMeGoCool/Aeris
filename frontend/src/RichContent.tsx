@@ -38,7 +38,7 @@ type ChartSpec = {
   layout?: 'horizontal' | 'vertical'
   stacked?: boolean
   series?: ChartSeries[]
-  sets?: { name: string; count?: number }[]
+  sets?: { name: string; count?: number; elements?: string[] }[]
   overlap?: string
   relationship?: 'subset' | 'overlap'
   note?: string
@@ -339,13 +339,28 @@ function VennDiagram({ spec }: { spec: ChartSpec }) {
   const positions = three
     ? [{ x: 130, y: 105 }, { x: 230, y: 105 }, { x: 180, y: 185 }]
     : [{ x: 145, y: 145 }, { x: 225, y: 145 }]
+  const hasElements = sets.some((set) => Array.isArray(set.elements))
+  const regions = hasElements ? (() => {
+    const all = [...new Set(sets.flatMap((set) => set.elements ?? []))]
+    const buckets = new Map<string, string[]>()
+    for (const element of all) {
+      const membership = sets.map((set, index) => (set.elements ?? []).includes(element) ? index : -1).filter((index) => index >= 0)
+      const key = membership.join(',')
+      buckets.set(key, [...(buckets.get(key) ?? []), element])
+    }
+    const locations: Record<string, { x: number; y: number }> = three
+      ? { '0': { x: 77, y: 111 }, '1': { x: 283, y: 111 }, '2': { x: 180, y: 254 }, '0,1': { x: 180, y: 72 }, '0,2': { x: 126, y: 185 }, '1,2': { x: 234, y: 185 }, '0,1,2': { x: 180, y: 139 } }
+      : { '0': { x: 95, y: 145 }, '1': { x: 275, y: 145 }, '0,1': { x: 180, y: 145 } }
+    return [...buckets.entries()].map(([key, values]) => ({ key, values, ...(locations[key] ?? { x: 180, y: 140 }) }))
+  })() : []
   return <div className="aeris-venn-wrap">
     <svg viewBox="0 0 360 280" role="img" aria-label={'Venn diagram: ' + sets.map((set) => set.name).join(', ')}>
       {sets.map((set, index) => <g key={set.name + index}>
-        <circle cx={positions[index].x} cy={positions[index].y} r="76" fill={COLORS[index]} fillOpacity=".28" stroke={COLORS[index]} strokeWidth="2.5" />
+        <circle cx={positions[index].x} cy={positions[index].y} r="76" fill={COLORS[index]} fillOpacity=".20" stroke={COLORS[index]} strokeWidth="2.5" />
         <text x={positions[index].x + (index === 0 ? -28 : index === 1 ? 28 : 0)} y={positions[index].y + (three && index === 2 ? 65 : -57)} textAnchor="middle" className="aeris-venn-label">{set.name.slice(0, 24)}</text>
       </g>)}
-      {spec.overlap && <text x="180" y={three ? 137 : 145} textAnchor="middle" className="aeris-venn-overlap">{spec.overlap.slice(0, 36)}</text>}
+      {regions.map((region) => <text key={region.key} x={region.x} y={region.y} textAnchor="middle" className="aeris-venn-overlap">{region.values.join(', ')}</text>)}
+      {!hasElements && spec.overlap && <text x="180" y={three ? 137 : 145} textAnchor="middle" className="aeris-venn-overlap">{spec.overlap.slice(0, 36)}</text>}
     </svg>
     {spec.note && <p className="aeris-function-note">{spec.note}</p>}
   </div>
@@ -392,6 +407,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
     const item = set as Record<string, unknown>
     return typeof item.name === 'string' && item.name.length > 0 && item.name.length <= 80
       && (item.count === undefined || typeof item.count === 'number' && Number.isFinite(item.count) && item.count >= 0)
+      && (item.elements === undefined || Array.isArray(item.elements) && item.elements.length <= 100 && item.elements.every((element) => typeof element === 'string' && element.length <= 40))
   })
   if (spec.type === 'converter') return ['length', 'area', 'mass', 'time', 'temperature', 'speed', 'volume', 'energy', 'power', 'pressure', 'frequency', 'angle', 'data'].includes(String(spec.category)) && (spec.initialValue === undefined || typeof spec.initialValue === 'number' && Number.isFinite(spec.initialValue)) && (spec.from === undefined || typeof spec.from === 'string') && (spec.to === undefined || typeof spec.to === 'string')
   if (spec.type === 'timeline') return Array.isArray(spec.tasks) && spec.tasks.length > 0 && spec.tasks.length <= 30 && spec.tasks.every((task) => {
