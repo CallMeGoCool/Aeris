@@ -226,7 +226,9 @@ function inferBubbleAxes(spec, rows, categoryKey, numericKeys) {
   if (sizeKey) spec.sizeKey = sizeKey
   if (!spec.xAxisLabel && xKey) spec.xAxisLabel = xKey
   if (!spec.yAxisLabel && yKey) spec.yAxisLabel = yKey
-  if (categoryKey && !spec.nameKey) spec.nameKey = categoryKey
+  const pointLabelKey = CATEGORY_KEYS.find((key) => keys.includes(key) && ![xKey, yKey, sizeKey].includes(key))
+    ?? (categoryKey && ![xKey, yKey, sizeKey].includes(categoryKey) ? categoryKey : undefined)
+  if (pointLabelKey && !spec.nameKey) spec.nameKey = pointLabelKey
 }
 
 function normalizeAxisMetadata(spec) {
@@ -282,8 +284,9 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? categoryFromLabel ?? xKey)
   const numericKeys = inferNumericKeys(rows, categoryKey)
   if (spec.type === 'bubble') {
-    // The category field names each bubble; it is not automatically the X axis.
-    inferBubbleAxes(spec, rows, categoryKey, numericKeys)
+    // Include every numeric field: an axis label may have caused the X field
+    // to be selected as categoryKey, but it remains a numeric coordinate.
+    inferBubbleAxes(spec, rows, categoryKey, inferNumericKeys(rows, undefined))
     return
   }
   if (spec.type === 'pie' || spec.type === 'donut') {
