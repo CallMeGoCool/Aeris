@@ -2,33 +2,51 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import katex from 'katex'
 import mermaid from 'mermaid'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
-  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
+  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, LabelList, ReferenceLine, ReferenceDot,
 } from 'recharts'
+import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
+import { compileNumericExpression, normalizeNumericExpression } from './numericExpression.js'
+import { normalizeGeometrySpec, safeGeometryColor } from './geometryNormalization.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
-type ChartRow = Record<string, string | number>
-type ChartSeries = { key: string; name?: string; color?: string }
+type ChartRow = Record<string, string | number | null>
+type ChartSeries = { key: string; name?: string; color?: string; type?: 'bar' | 'line' | 'area'; axis?: 'left' | 'right' }
 type FunctionParameter = { key: string; label?: string; min: number; max: number; step?: number; default: number }
 type TimelineTask = { name: string; start: string; end: string; group?: string; color?: string }
 type ChartSpec = {
-  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'radar' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
+  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'bubble' | 'radar' | 'composed' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
   title?: string
   data?: ChartRow[]
   xKey?: string
   yKey?: string
+  sizeKey?: string
   nameKey?: string
   valueKey?: string
+  xAxisLabel?: string
+  yAxisLabel?: string
+  unit?: string
+  xAxisType?: string
+  yAxisType?: string
+  xScale?: string
+  yScale?: string
+  yAxisLeft?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[]; scale?: string; min?: number; max?: number }
+  yAxisRight?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[]; scale?: string; min?: number; max?: number }
+  showValues?: boolean
+  layout?: 'horizontal' | 'vertical'
+  stacked?: boolean
   series?: ChartSeries[]
-  sets?: { name: string; count?: number }[]
+  sets?: { name: string; count?: number; elements?: string[] }[]
   overlap?: string
   relationship?: 'subset' | 'overlap'
   note?: string
   expression?: string
   xMin?: number
   xMax?: number
+  yMin?: number
+  yMax?: number
   samples?: number
   parameters?: FunctionParameter[]
   tasks?: TimelineTask[]
@@ -55,39 +73,6 @@ export function MathExpression({ expression, display = false }: { expression: st
 }
 
 
-type GeometryShape =
-  | { type: 'point'; x: number; y: number; label?: string; color?: string }
-  | { type: 'line'; x1: number; y1: number; x2: number; y2: number; label?: string; color?: string }
-  | { type: 'circle'; cx: number; cy: number; r: number; label?: string; color?: string }
-  | { type: 'rect'; x: number; y: number; width: number; height: number; label?: string; color?: string }
-  | { type: 'polygon'; points: Array<{ x: number; y: number }>; label?: string; color?: string }
-type GeometrySpec = { title?: string; width?: number; height?: number; shapes: GeometryShape[] }
-function safeGeometryColor(value: unknown): string {
-  return typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value) ? value : '#8b7cff'
-}
-function validCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1000
-}
-function isGeometrySpec(value: unknown): value is GeometrySpec {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const spec = value as Record<string, unknown>
-  if (typeof spec.title === 'string' && spec.title.length > 160) return false
-  if (spec.width !== undefined && (typeof spec.width !== 'number' || !Number.isFinite(spec.width) || spec.width < 100 || spec.width > 1000)) return false
-  if (spec.height !== undefined && (typeof spec.height !== 'number' || !Number.isFinite(spec.height) || spec.height < 100 || spec.height > 1000)) return false
-  if (!Array.isArray(spec.shapes) || spec.shapes.length < 1 || spec.shapes.length > 100) return false
-  return spec.shapes.every((shape) => {
-    if (!shape || typeof shape !== 'object' || Array.isArray(shape)) return false
-    const item = shape as Record<string, unknown>
-    if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 80)) return false
-    if (item.color !== undefined && (typeof item.color !== 'string' || !/^#[0-9a-f]{3,8}$/i.test(item.color))) return false
-    if (item.type === 'point') return validCoordinate(item.x) && validCoordinate(item.y)
-    if (item.type === 'line') return [item.x1, item.y1, item.x2, item.y2].every(validCoordinate)
-    if (item.type === 'circle') return validCoordinate(item.cx) && validCoordinate(item.cy) && typeof item.r === 'number' && Number.isFinite(item.r) && item.r > 0 && item.r <= 500
-    if (item.type === 'rect') return validCoordinate(item.x) && validCoordinate(item.y) && typeof item.width === 'number' && item.width > 0 && item.width <= 1000 && typeof item.height === 'number' && item.height > 0 && item.height <= 1000
-    if (item.type === 'polygon') return Array.isArray(item.points) && item.points.length >= 3 && item.points.length <= 50 && item.points.every((point) => !!point && typeof point === 'object' && validCoordinate((point as Record<string, unknown>).x) && validCoordinate((point as Record<string, unknown>).y))
-    return false
-  })
-}
 export function GeometryBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
   async function copyGeometrySource() {
@@ -111,12 +96,14 @@ export function GeometryBlock({ code }: { code: string }) {
   }
   const parsed = useMemo(() => {
     if (code.length > 20000) return null
-    try { const value: unknown = JSON.parse(code); return isGeometrySpec(value) ? value : null }
-    catch { return null }
+    try {
+      const value: unknown = JSON.parse(repairChartJson(code))
+      return normalizeGeometrySpec(value)
+    } catch { return null }
   }, [code])
   if (!parsed) return <section className="aeris-rich-card"><div className="aeris-rich-error">Geometry data is invalid. Showing the original source instead.</div><pre className="aeris-rich-source">{code}</pre></section>
-  const width = Math.min(1000, Math.max(100, parsed.width ?? 640))
-  const height = Math.min(1000, Math.max(100, parsed.height ?? 400))
+  const width = parsed.width ?? 640
+  const height = parsed.height ?? 400
   return <section className="aeris-rich-card aeris-geometry-card" aria-label={parsed.title ?? 'Geometry diagram'}>
     <div className="aeris-diagram-actions"><span>Diagram</span><button type="button" onClick={() => void copyGeometrySource()} title="Copy diagram source">{copied ? 'Copied' : 'Copy'}</button></div>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
@@ -129,6 +116,21 @@ export function GeometryBlock({ code }: { code: string }) {
         if (shape.type === 'circle') return <g key={index}><circle cx={shape.cx} cy={shape.cy} r={shape.r} fill={color} fillOpacity=".12" stroke={color} strokeWidth="2.5"/>{label && <text x={shape.cx} y={shape.cy - shape.r - 8} textAnchor="middle">{label}</text>}</g>
         if (shape.type === 'rect') return <g key={index}><rect x={shape.x} y={shape.y} width={shape.width} height={shape.height} fill={color} fillOpacity=".12" stroke={color} strokeWidth="2.5" rx="5"/>{label && <text x={shape.x + shape.width / 2} y={shape.y + shape.height / 2} textAnchor="middle">{label}</text>}</g>
         return <g key={index}><polygon points={shape.points.map((point) => point.x + ',' + point.y).join(' ')} fill={color} fillOpacity=".14" stroke={color} strokeWidth="2.5"/>{label && <text x={shape.points.reduce((sum, point) => sum + point.x, 0) / shape.points.length} y={shape.points.reduce((sum, point) => sum + point.y, 0) / shape.points.length} textAnchor="middle">{label}</text>}</g>
+      })}
+      {parsed.labels?.map((item, index) => <text key={'label-' + index} x={item.x + 9} y={item.y - 9} className="aeris-geometry-label">{item.text}</text>)}
+      {parsed.dimensions?.map((item, index) => {
+        const dx = item.x2 - item.x1, dy = item.y2 - item.y1, length = Math.hypot(dx, dy) || 1
+        const offset = 18
+        const x = (item.x1 + item.x2) / 2 - dy / length * offset
+        const y = (item.y1 + item.y2) / 2 + dx / length * offset
+        return <text key={'dimension-' + index} x={x} y={y} textAnchor="middle" className="aeris-geometry-dimension">{item.text}</text>
+      })}
+      {parsed.rightAngles?.map((item, index) => {
+        const size = 15
+        const x1 = item.x + item.ux * size, y1 = item.y + item.uy * size
+        const x2 = x1 + item.vx * size, y2 = y1 + item.vy * size
+        const x3 = item.x + item.vx * size, y3 = item.y + item.vy * size
+        return <polyline key={'right-angle-' + index} points={[[x1,y1],[x2,y2],[x3,y3]].map((point) => point.join(',')).join(' ')} fill="none" stroke="#e477a6" strokeWidth="2.5" />
       })}
     </svg></div>
   </section>
@@ -169,8 +171,9 @@ function parseLegacyVennDiagram(code: string): string | null {
 }
 
 function parseLegacyCladogram(code: string): string | null {
-  // Accept the compact tree DSL sometimes emitted by models. It is not
-  // Mermaid syntax, so translate its indented parent/child structure first.
+  // Accept both the compact indented tree syntax and the expanded
+  // startlink/link/branch/node/label dialect sometimes emitted by models.
+  // Neither is Mermaid syntax, so translate the hierarchy before rendering.
   if (!/^\s*(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(code)) return null
   const lines = code.split(/\r?\n/)
   const edges: Array<[string, string]> = []
@@ -181,13 +184,22 @@ function parseLegacyCladogram(code: string): string | null {
     if (!rawLine.trim()) continue
     const trimmed = rawLine.trim()
     if (/^(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(trimmed) || /^direction\s+/i.test(trimmed) || /^style\s+/i.test(trimmed)) continue
-    const match = trimmed.match(/^([A-Za-z][\w-]*)\s*\[(.*?)\](?:::([A-Za-z][\w-]*))?\s*$/)
-    if (!match) continue
-    const [, rawId, rawLabel, rawClass] = match
+
+    // Expanded dialect: "startlink root_id [\"Root label\"]".
+    const expandedRoot = trimmed.match(/^startlink\s+([A-Za-z][\w-]*)\s+\["((?:\\\\.|[^"\\\\])*)"\]\s*$/i)
+    // Expanded child dialect: 'link1 "Label"', 'branch1 "Label"', etc.
+    const expandedChild = trimmed.match(/^([A-Za-z][\w-]*)\s+"((?:\\\\.|[^"\\\\])*)"\s*$/)
+    // Compact dialect: 'root_id ["Label"]' (optionally with a Mermaid class).
+    const compact = trimmed.match(/^([A-Za-z][\w-]*)\s*\[(.*?)\](?:::([A-Za-z][\w-]*))?\s*$/)
+    const rawId = expandedRoot?.[1] ?? expandedChild?.[1] ?? compact?.[1]
+    const rawLabel = expandedRoot?.[2] ?? expandedChild?.[2] ?? compact?.[2]
+    const rawClass = compact?.[3]
+    if (!rawId || rawLabel === undefined) continue
+
     const id = rawId.replace(/[^A-Za-z0-9_]/g, '_')
     if (ids.has(id)) continue
     ids.add(id)
-    const label = rawLabel.replace(/^["']|["']$/g, '').replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\*([^*]+)\*/g, '$1').replace(/"/g, '&quot;').replace(/\s+/g, ' ').trim().slice(0, 180)
+    const label = rawLabel.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\\n/g, ' ').replace(/\\\\(["'])/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/"/g, '&quot;').replace(/\s+/g, ' ').trim().slice(0, 180)
     const indent = rawLine.search(/\S/)
     while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop()
     const parent = stack[stack.length - 1]
@@ -212,11 +224,18 @@ export function MermaidBlock({ code }: { code: string }) {
 }
 
 function normalizeMermaidSource(source: string): string {
-  // Models occasionally mix HTML line breaks into Mermaid labels. Mermaid's
-  // parser rejects those tags (and some outputs omit the closing >), so turn
-  // them into plain separators before parsing. This never changes the source
-  // shown to the user or copied from the diagram card.
-  return source.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\u00a0/g, ' ')
+  // Convert standalone // comments to Mermaid's %% syntax. Only whole comment
+  // lines are rewritten, so URLs and quoted label text remain untouched.
+  return source
+    .replace(/^([ \t]*)\/\/(.*)$/gm, '$1%%$2')
+    .replace(/\\?<br\s*\/?\s*>?/gi, ' · ')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+}
+
+function normalizeMermaidCompatibility(source: string): string {
+  // Canonicalize the legacy graph alias to reduce parser-version differences.
+  return source.replace(/^(\s*)graph\s+(TB|TD|BT|RL|LR)\b/gim, '$1flowchart $2')
 }
 
 function MermaidRenderer({ code }: { code: string }) {
@@ -267,16 +286,23 @@ function MermaidRenderer({ code }: { code: string }) {
       mermaidConfigured = true
     }
     void (async () => {
-      try {
-        // Parse first with Mermaid's error rendering disabled. Invalid model output
-        // must stay inside this card instead of leaking a parser dump into the page.
-        const valid = await mermaid.parse(diagramSource, { suppressErrors: true })
-        if (!valid) throw new Error('Invalid Mermaid syntax')
-        const result = await mermaid.render('aeris-mermaid-' + generatedId, diagramSource)
-        if (active) setSvg(result.svg)
-      } catch {
-        if (active) setError('This diagram could not be rendered. The source is available below.')
+      const candidates = [...new Set([diagramSource, normalizeMermaidCompatibility(diagramSource)])]
+      let lastError: unknown = null
+      for (let attempt = 0; attempt < candidates.length; attempt += 1) {
+        try {
+          // Parse before rendering; retry once with a conservative syntax fix.
+          const candidate = candidates[attempt]
+          const valid = await mermaid.parse(candidate, { suppressErrors: true })
+          if (!valid) continue
+          const result = await mermaid.render('aeris-mermaid-' + generatedId + '-' + attempt, candidate)
+          if (active) setSvg(result.svg)
+          return
+        } catch (reason) {
+          lastError = reason
+        }
       }
+      if (lastError) console.warn('[Aeris] Mermaid diagram failed to render:', lastError)
+      if (active) setError('This diagram could not be rendered. The source is available below.')
     })()
     return () => { active = false }
   }, [code, generatedId])
@@ -313,13 +339,28 @@ function VennDiagram({ spec }: { spec: ChartSpec }) {
   const positions = three
     ? [{ x: 130, y: 105 }, { x: 230, y: 105 }, { x: 180, y: 185 }]
     : [{ x: 145, y: 145 }, { x: 225, y: 145 }]
+  const hasElements = sets.some((set) => Array.isArray(set.elements))
+  const regions = hasElements ? (() => {
+    const all = [...new Set(sets.flatMap((set) => set.elements ?? []))]
+    const buckets = new Map<string, string[]>()
+    for (const element of all) {
+      const membership = sets.map((set, index) => (set.elements ?? []).includes(element) ? index : -1).filter((index) => index >= 0)
+      const key = membership.join(',')
+      buckets.set(key, [...(buckets.get(key) ?? []), element])
+    }
+    const locations: Record<string, { x: number; y: number }> = three
+      ? { '0': { x: 77, y: 111 }, '1': { x: 283, y: 111 }, '2': { x: 180, y: 254 }, '0,1': { x: 180, y: 72 }, '0,2': { x: 126, y: 185 }, '1,2': { x: 234, y: 185 }, '0,1,2': { x: 180, y: 139 } }
+      : { '0': { x: 95, y: 145 }, '1': { x: 275, y: 145 }, '0,1': { x: 180, y: 145 } }
+    return [...buckets.entries()].map(([key, values]) => ({ key, values, ...(locations[key] ?? { x: 180, y: 140 }) }))
+  })() : []
   return <div className="aeris-venn-wrap">
     <svg viewBox="0 0 360 280" role="img" aria-label={'Venn diagram: ' + sets.map((set) => set.name).join(', ')}>
       {sets.map((set, index) => <g key={set.name + index}>
-        <circle cx={positions[index].x} cy={positions[index].y} r="76" fill={COLORS[index]} fillOpacity=".28" stroke={COLORS[index]} strokeWidth="2.5" />
+        <circle cx={positions[index].x} cy={positions[index].y} r="76" fill={COLORS[index]} fillOpacity=".20" stroke={COLORS[index]} strokeWidth="2.5" />
         <text x={positions[index].x + (index === 0 ? -28 : index === 1 ? 28 : 0)} y={positions[index].y + (three && index === 2 ? 65 : -57)} textAnchor="middle" className="aeris-venn-label">{set.name.slice(0, 24)}</text>
       </g>)}
-      {spec.overlap && <text x="180" y={three ? 137 : 145} textAnchor="middle" className="aeris-venn-overlap">{spec.overlap.slice(0, 36)}</text>}
+      {regions.map((region) => <text key={region.key} x={region.x} y={region.y} textAnchor="middle" className="aeris-venn-overlap">{region.values.join(', ')}</text>)}
+      {!hasElements && spec.overlap && <text x="180" y={three ? 137 : 145} textAnchor="middle" className="aeris-venn-overlap">{spec.overlap.slice(0, 36)}</text>}
     </svg>
     {spec.note && <p className="aeris-function-note">{spec.note}</p>}
   </div>
@@ -327,12 +368,28 @@ function VennDiagram({ spec }: { spec: ChartSpec }) {
 function isChartSpec(value: unknown): value is ChartSpec {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const spec = value as Record<string, unknown>
-  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'radar', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
+  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'bubble', 'radar', 'composed', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
+  if (spec.layout !== undefined && !['horizontal', 'vertical'].includes(String(spec.layout))) return false
+  if (spec.stacked !== undefined && typeof spec.stacked !== 'boolean') return false
+  if (spec.showValues !== undefined && typeof spec.showValues !== 'boolean') return false
+  if (['xScale', 'yScale'].some((key) => spec[key] !== undefined && !['linear', 'log', 'time', 'auto'].includes(String(spec[key])))) return false
+  if (['xAxisType', 'yAxisType'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 24))) return false
+  for (const key of ['yAxisLeft', 'yAxisRight']) {
+    if (spec[key] !== undefined && (!spec[key] || typeof spec[key] !== 'object' || Array.isArray(spec[key]))) return false
+    const axis = spec[key] as Record<string, unknown> | undefined
+    if (axis && ['label', 'unit', 'key', 'dataKey'].some((field) => axis[field] !== undefined && (typeof axis[field] !== 'string' || (axis[field] as string).length > 100))) return false
+    if (axis && axis.scale !== undefined && !['linear', 'log', 'auto'].includes(String(axis.scale))) return false
+    if (axis && ['min', 'max'].some((field) => axis[field] !== undefined && (typeof axis[field] !== 'number' || !Number.isFinite(axis[field] as number)))) return false
+    if (axis?.min !== undefined && axis.max !== undefined && Number(axis.min) >= Number(axis.max)) return false
+    if (axis?.series !== undefined && (!Array.isArray(axis.series) || axis.series.length > 6 || !axis.series.every((item) => typeof item === 'string' && item.length <= 80))) return false
+  }
+  if (spec.unit !== undefined && (typeof spec.unit !== 'string' || spec.unit.length > 100)) return false
+  if (['xAxisLabel', 'yAxisLabel'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 100))) return false
   if (spec.title !== undefined && (typeof spec.title !== 'string' || spec.title.length > 160)) return false
   if (spec.overlap !== undefined && (typeof spec.overlap !== 'string' || spec.overlap.length > 300)) return false
   if (spec.note !== undefined && (typeof spec.note !== 'string' || spec.note.length > 500)) return false
   if (spec.relationship !== undefined && !['subset', 'overlap'].includes(String(spec.relationship))) return false
-  if (['xKey', 'yKey', 'nameKey', 'valueKey'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 80))) return false
+  if (['xKey', 'yKey', 'sizeKey', 'nameKey', 'valueKey'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 80))) return false
   if (spec.series !== undefined && (
     !Array.isArray(spec.series) || spec.series.length > 6 ||
     !spec.series.every((item) => {
@@ -341,6 +398,8 @@ function isChartSpec(value: unknown): value is ChartSpec {
       return typeof series.key === 'string' && series.key.length > 0 && series.key.length <= 80
         && (series.name === undefined || typeof series.name === 'string' && series.name.length <= 80)
         && (series.color === undefined || typeof series.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(series.color))
+        && (series.type === undefined || ['bar', 'line', 'area'].includes(String(series.type)))
+        && (series.axis === undefined || ['left', 'right'].includes(String(series.axis)))
     })
   )) return false
   if (spec.type === 'venn') return Array.isArray(spec.sets) && spec.sets.length >= 2 && spec.sets.length <= 3 && spec.sets.every((set) => {
@@ -348,6 +407,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
     const item = set as Record<string, unknown>
     return typeof item.name === 'string' && item.name.length > 0 && item.name.length <= 80
       && (item.count === undefined || typeof item.count === 'number' && Number.isFinite(item.count) && item.count >= 0)
+      && (item.elements === undefined || Array.isArray(item.elements) && item.elements.length <= 100 && item.elements.every((element) => typeof element === 'string' && element.length <= 40))
   })
   if (spec.type === 'converter') return ['length', 'area', 'mass', 'time', 'temperature', 'speed', 'volume', 'energy', 'power', 'pressure', 'frequency', 'angle', 'data'].includes(String(spec.category)) && (spec.initialValue === undefined || typeof spec.initialValue === 'number' && Number.isFinite(spec.initialValue)) && (spec.from === undefined || typeof spec.from === 'string') && (spec.to === undefined || typeof spec.to === 'string')
   if (spec.type === 'timeline') return Array.isArray(spec.tasks) && spec.tasks.length > 0 && spec.tasks.length <= 30 && spec.tasks.every((task) => {
@@ -371,12 +431,20 @@ function isChartSpec(value: unknown): value is ChartSpec {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return false
     const values = row as Record<string, unknown>
     return Object.keys(values).length <= 20 && Object.entries(values).every(([key, item]) =>
-      key.length <= 80 && (typeof item === 'number' && Number.isFinite(item) || typeof item === 'string' && item.length <= 1000),
+      key.length <= 80 && (item === null || typeof item === 'number' && Number.isFinite(item) || typeof item === 'string' && item.length <= 1000),
     )
   })
 }
 function parseTimelinePosition(value: string): number {
-  const geological = value.trim().replace(/^~\s*/, '').match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
+  const trimmed = value.trim()
+  const dayFirst = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (dayFirst) {
+    const day = Number(dayFirst[1]), month = Number(dayFirst[2]), year = Number(dayFirst[3])
+    const date = new Date(year, month - 1, day)
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date.getTime()
+    return Number.NaN
+  }
+  const geological = trimmed.replace(/^~\s*/, '').match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
   if (geological) {
     const scale = /^(MYA|MA)$/i.test(geological[2]) ? 1_000_000 : 1_000
     return -Number(geological[1]) * scale
@@ -392,11 +460,75 @@ function formatTimelinePosition(value: number, reference: string): string {
   }
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
+function normalizeMultiExpressionPlot(spec: Record<string, unknown>): Record<string, unknown> {
+  if (spec.type !== 'line' || !Array.isArray(spec.expressions) || spec.expressions.length < 1 || spec.expressions.length > 6) return spec
+  const min = Number(spec.rangeXMin ?? spec.xMin ?? -Math.PI * 2)
+  const max = Number(spec.rangeXMax ?? spec.xMax ?? Math.PI * 2)
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return spec
+  const compiled = spec.expressions.map((raw, index) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const item = raw as Record<string, unknown>
+    if (typeof item.function !== 'string' || item.function.length > 300) return null
+    // Accept only a small, explicit Math.* subset, then hand it to Aeris'
+    // arithmetic parser. No generated JavaScript is evaluated.
+    const expression = item.function
+      .replace(/\bMath\.(sin|cos|tan|sqrt|abs|log|exp)\b/gi, '$1')
+      .replace(/\bMath\.PI\b/g, 'pi')
+    try {
+      const fn = compileNumericExpression(expression, new Set(['x']))
+      const rawName = typeof item.name === 'string' ? item.name : expression
+      const name = rawName.replace(/\$/g, '').replace(/\\(?:sin|cos|tan)/g, (token) => token.slice(1)).slice(0, 80)
+      return { key: 'series_' + (index + 1), name, fn }
+    } catch { return null }
+  })
+  if (compiled.some((item) => item === null)) return spec
+  const valid = compiled as Array<{ key: string; name: string; fn: (variables: Record<string, number>) => number }>
+  const count = 240
+  const data = Array.from({ length: count + 1 }, (_, index) => {
+    const x = min + (max - min) * index / count
+    const row: Record<string, number> = { x }
+    for (const item of valid) {
+      try {
+        const y = item.fn({ x })
+        row[item.key] = Number.isFinite(y) && Math.abs(y) < 1e9 ? y : Number.NaN
+      } catch { row[item.key] = Number.NaN }
+    }
+    return row
+  })
+  const labelMeta = spec.labels && typeof spec.labels === 'object' && !Array.isArray(spec.labels)
+    ? spec.labels as Record<string, unknown> : {}
+  return {
+    ...spec,
+    type: 'line',
+    data,
+    xKey: 'x',
+    xAxisType: 'number',
+    xAxisLabel: spec.xAxisLabel ?? labelMeta.xAxisLabel ?? 'x',
+    yAxisLabel: spec.yAxisLabel ?? labelMeta.yAxisLabel ?? 'Amplitude',
+    series: valid.map(({ key, name }) => ({ key, name })),
+  }
+}
+
 function normalizeChartSpec(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-  const spec = value as Record<string, unknown>
-  if (spec.type !== 'timeline') return value
-  const rawTasks = Array.isArray(spec.tasks) ? spec.tasks : Array.isArray(spec.events) ? spec.events : []
+  const normalizedInput = normalizeChartPayload(value)
+  if (!normalizedInput || typeof normalizedInput !== 'object' || Array.isArray(normalizedInput)) return normalizedInput
+  const spec = normalizedInput as Record<string, unknown>
+  const rawType = typeof spec.type === 'string' ? spec.type.toLowerCase().replace(/[\s-]+/g, '_') : ''
+  const aliases: Record<string, { type: string; stacked?: boolean; layout?: 'horizontal' | 'vertical' }> = {
+    column: { type: 'bar' }, column_chart: { type: 'bar' }, histogram: { type: 'bar' },
+    horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' }, horizontalbar: { type: 'bar', layout: 'horizontal' },
+    stacked_bar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true },
+    grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, step: { type: 'line' }, step_line: { type: 'line' }, scatterplot: { type: 'scatter' }, bubble_chart: { type: 'bubble' }, combined: { type: 'composed' },
+    stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
+  }
+  const alias = aliases[rawType]
+  const normalizedSpec = alias
+    ? { ...spec, type: alias.type, ...(alias.stacked ? { stacked: true } : {}), ...(alias.layout ? { layout: alias.layout } : {}) }
+    : spec
+  if (normalizedSpec.type === 'line' && Array.isArray(normalizedSpec.expressions)) return normalizeMultiExpressionPlot(normalizedSpec)
+  if (normalizedSpec.type !== 'timeline') return normalizedSpec
+  const timelineSpec = normalizedSpec as Record<string, unknown>
+  const rawTasks = Array.isArray(timelineSpec.tasks) ? timelineSpec.tasks : Array.isArray(timelineSpec.events) ? timelineSpec.events : []
   const tasks = rawTasks.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
     const task = raw as Record<string, unknown>
@@ -418,7 +550,7 @@ function normalizeChartSpec(value: unknown): unknown {
       end,
     }
   })
-  return { ...spec, tasks }
+  return { ...timelineSpec, tasks }
 }
 function TimelineBlock({ spec }: { spec: ChartSpec }) {
   const tasks = spec.tasks ?? []
@@ -446,83 +578,7 @@ function TimelineBlock({ spec }: { spec: ChartSpec }) {
   </section>
 }
 
-type NumericExpression = (variables: Record<string, number>) => number
-function compileNumericExpression(source: string, allowed: Set<string>): NumericExpression {
-  const tokens = source.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|\*\*|[+\-*/^(),]/g) ?? []
-  if (!tokens.length || tokens.length > 100 || tokens.join('').replace(/\s/g, '') !== source.replace(/\s/g, '')) throw new Error('Unsupported expression syntax.')
-  let index = 0
-  const peek = () => tokens[index]
-  const take = () => tokens[index++]
-  const functions: Record<string, (value: number) => number> = {
-    sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs,
-    ln: Math.log, log: Math.log10, exp: Math.exp, floor: Math.floor, ceil: Math.ceil,
-  }
-  function primary(): NumericExpression {
-    const token = take()
-    if (!token) throw new Error('Incomplete expression.')
-    if (token === '(') {
-      const value = additive()
-      if (take() !== ')') throw new Error('Missing closing parenthesis.')
-      return value
-    }
-    if (/^(?:\d|\.)/.test(token)) {
-      const value = Number(token)
-      if (!Number.isFinite(value)) throw new Error('Invalid number.')
-      return () => value
-    }
-    if (/^[A-Za-z_]/.test(token)) {
-      if (peek() === '(' && functions[token]) {
-        take()
-        const argument = additive()
-        if (take() !== ')') throw new Error('Function calls accept one argument.')
-        const fn = functions[token]
-        return (variables) => fn(argument(variables))
-      }
-      if (token === 'pi') return () => Math.PI
-      if (token === 'e') return () => Math.E
-      if (!allowed.has(token)) throw new Error('Unknown variable: ' + token)
-      return (variables) => variables[token] ?? 0
-    }
-    throw new Error('Unexpected token: ' + token)
-  }
-  function unary(): NumericExpression {
-    if (peek() === '+') { take(); return unary() }
-    if (peek() === '-') { take(); const value = unary(); return (variables) => -value(variables) }
-    return power()
-  }
-  function power(): NumericExpression {
-    const left = primary()
-    if (peek() === '^' || peek() === '**') {
-      take()
-      const right = unary()
-      return (variables) => Math.pow(left(variables), right(variables))
-    }
-    return left
-  }
-  function multiplicative(): NumericExpression {
-    let left = power()
-    while (peek() === '*' || peek() === '/') {
-      const operator = take()
-      const previous = left
-      const right = power()
-      left = operator === '*' ? (variables) => previous(variables) * right(variables) : (variables) => previous(variables) / right(variables)
-    }
-    return left
-  }
-  function additive(): NumericExpression {
-    let left = multiplicative()
-    while (peek() === '+' || peek() === '-') {
-      const operator = take()
-      const previous = left
-      const right = multiplicative()
-      left = operator === '+' ? (variables) => previous(variables) + right(variables) : (variables) => previous(variables) - right(variables)
-    }
-    return left
-  }
-  const expression = additive()
-  if (index !== tokens.length) throw new Error('Unexpected token: ' + peek())
-  return expression
-}
+
 
 const UNIT_GROUPS: Record<string, Array<{ unit: string; factor: number }>> = {
   length: [{ unit: 'm', factor: 1 }, { unit: 'km', factor: 1000 }, { unit: 'cm', factor: .01 }, { unit: 'mm', factor: .001 }, { unit: 'ft', factor: .3048 }, { unit: 'in', factor: .0254 }, { unit: 'mi', factor: 1609.344 }],
@@ -610,8 +666,12 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
   const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries(parameters.map((item) => [item.key, item.default])))
   useEffect(() => setValues(Object.fromEntries(parameters.map((item) => [item.key, item.default]))), [parameters])
   const compiled = useMemo(() => {
-    try { return { fn: compileNumericExpression(spec.expression ?? '', new Set(['x', ...parameters.map((item) => item.key)])), error: '' } }
-    catch (reason) { return { fn: null, error: reason instanceof Error ? reason.message : 'Invalid expression.' } }
+    try {
+      const displayExpression = normalizeNumericExpression(spec.expression ?? '')
+      return { fn: compileNumericExpression(spec.expression ?? '', new Set(['x', ...parameters.map((item) => item.key)])), displayExpression, error: '' }
+    } catch (reason) {
+      return { fn: null, displayExpression: spec.expression ?? '', error: reason instanceof Error ? reason.message : 'Invalid expression.' }
+    }
   }, [spec.expression, parameters])
   const data = useMemo(() => {
     if (!compiled.fn) return []
@@ -628,9 +688,34 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
     }
     return rows
   }, [compiled, spec.xMin, spec.xMax, spec.samples, values])
+  const quadraticAnnotations = useMemo(() => {
+    if (!compiled.fn || !/(?:\^|\*\*)\s*2|²/.test(spec.expression ?? '')) return { roots: [] as Array<{ x: number; y: number }>, vertex: null as { x: number; y: number } | null }
+    const finite = data.filter((point) => Number.isFinite(point.y))
+    const roots: Array<{ x: number; y: number }> = []
+    for (let index = 1; index < finite.length && roots.length < 2; index += 1) {
+      const previous = finite[index - 1]
+      const current = finite[index]
+      if (previous.y === 0) roots.push({ x: previous.x, y: 0 })
+      else if (previous.y * current.y < 0) {
+        const x = previous.x + (0 - previous.y) * (current.x - previous.x) / (current.y - previous.y)
+        roots.push({ x, y: 0 })
+      }
+    }
+    let vertex: { x: number; y: number } | null = null
+    for (let index = 1; index < finite.length - 1; index += 1) {
+      const previous = finite[index - 1].y
+      const current = finite[index].y
+      const next = finite[index + 1].y
+      if ((current < previous && current < next) || (current > previous && current > next)) {
+        vertex = { x: finite[index].x, y: current }
+        break
+      }
+    }
+    return { roots, vertex }
+  }, [compiled, data, spec.expression])
   return <section className="aeris-rich-card aeris-chart-card aeris-function-plot" aria-label="Interactive function plot">
     {spec.title && <h4 className="aeris-chart-title">{spec.title}</h4>}
-    <div className="aeris-function-expression"><span>y =</span> <code>{spec.expression}</code></div>
+    <div className="aeris-function-expression"><span>y =</span> <code>{compiled.displayExpression}</code></div>
     {compiled.error
       ? <div className="aeris-rich-error">Could not plot this expression: {compiled.error}</div>
       : <div className="aeris-chart-canvas"><ResponsiveContainer width="100%" height={280}>
@@ -638,6 +723,9 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
             <XAxis type="number" dataKey="x" domain={[spec.xMin ?? -10, spec.xMax ?? 10]} stroke="var(--aeris-chart-axis, #9296aa)" />
             <YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
+            <ReferenceLine y={0} stroke="var(--aeris-chart-axis, #9296aa)" strokeDasharray="4 4" />
+            {quadraticAnnotations.roots.map((point, index) => <ReferenceDot key={'root-' + index} x={point.x} y={point.y} r={4} fill="#35b8a5" stroke="#172033" label="Root" />)}
+            {quadraticAnnotations.vertex && <ReferenceDot x={quadraticAnnotations.vertex.x} y={quadraticAnnotations.vertex.y} r={4} fill="#f0a35e" stroke="#172033" label="Vertex" />}
             <Tooltip contentStyle={{ background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }} />
             <Line type="monotone" dataKey="y" stroke={COLORS[0]} strokeWidth={2.5} dot={false} connectNulls={false} />
           </LineChart>
@@ -653,14 +741,33 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
   </section>
 }
 
+function parseChartJson(code: string): unknown {
+  if (code.length > 30000) return null
+  const candidates = [code]
+  // Repair only unambiguous formatting slips often found in generated JSON.
+  // This deliberately avoids eval and broad JavaScript-to-JSON conversion.
+  const repaired = repairChartJson(code)
+    .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
+    .replace(/,\s*([}\]])/g, '$1')
+  if (repaired !== code) candidates.push(repaired)
+  for (const candidate of candidates) {
+    try { return JSON.parse(candidate) as unknown } catch { /* try next safe candidate */ }
+  }
+  return null
+}
+
+export function looksLikeChartPayload(code: string): boolean {
+  if (code.length > 30000) return false
+  const value = parseChartJson(code)
+  if (value && typeof value === 'object' && !Array.isArray(value) && isChartSpec(normalizeChartSpec(value))) return true
+  return /[\{,]\s*["']?type["']?\s*:\s*["'](?:bar|line|area|pie|donut|doughnut|scatter|scatterplot|bubble|bubble_chart|radar|composed|combo|combined|venn|function|timeline|calculator|converter|column|histogram|horizontal[_ -]?bar|stacked[_ -]?(?:bar|area))\b/i.test(code)
+}
+
 export function ChartBlock({ code }: { code: string }) {
   const parsed = useMemo(() => {
-    if (code.length > 30000) return null
-    try {
-      const value: unknown = JSON.parse(code)
-      const normalized = normalizeChartSpec(value)
-      return isChartSpec(normalized) ? normalized : null
-    } catch { return null }
+    const value = parseChartJson(code)
+    const normalized = normalizeChartSpec(value)
+    return isChartSpec(normalized) ? normalized : null
   }, [code])
   if (!parsed) return <section className="aeris-rich-card">
     <div className="aeris-rich-error">Chart data is invalid. Showing the original source instead.</div>
@@ -677,42 +784,90 @@ export function ChartBlock({ code }: { code: string }) {
   const xKey = parsed.xKey ?? 'label'
   const nameKey = parsed.nameKey ?? 'label'
   const valueKey = parsed.valueKey ?? 'value'
-  const series = (parsed.series?.length ? parsed.series : [{ key: 'value', name: 'Value' }]).slice(0, 6)
+  const valueAxisLabel = parsed.layout === 'horizontal' ? parsed.xAxisLabel : parsed.yAxisLabel
+  const defaultSeriesLabel = valueAxisLabel ?? parsed.unit ?? (parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value')
+  const rawSeries = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: defaultSeriesLabel }]).slice(0, 6)
+  const series = rawSeries.length === 1
+    ? [{ ...rawSeries[0], name: valueAxisLabel ?? parsed.unit ?? rawSeries[0].name ?? defaultSeriesLabel }]
+    : rawSeries
   const chartStyle = { background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }
+  const numericValues = (key: string) => data.map((row) => row[key]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
+  const xValues = numericValues(parsed.xKey ?? 'x')
+  const yValues = series.flatMap((item) => numericValues(item.key))
+  const xLogSafe = xValues.length > 0 && xValues.every((value) => value > 0)
+  const yLogSafe = yValues.length > 0 && yValues.every((value) => value > 0)
+  const xScale = parsed.xScale === 'log' && xLogSafe ? 'log' : parsed.xScale === 'time' && xValues.length > 0 ? 'time' : 'auto'
+  const yScale = parsed.yScale === 'log' && yLogSafe ? 'log' : 'auto'
+  const rightAxisPresent = parsed.type === 'composed' && series.some((item) => item.axis === 'right')
+  const leftAxisLabel = parsed.yAxisLeft?.label ?? parsed.yAxisLabel
+  const rightAxisLabel = parsed.yAxisRight?.label ?? ''
+  const leftAxisValues = series.filter((item) => item.axis !== 'right').flatMap((item) => numericValues(item.key))
+  const rightAxisValues = series.filter((item) => item.axis === 'right').flatMap((item) => numericValues(item.key))
+  const leftAxisScale = parsed.yAxisLeft?.scale === 'log' && leftAxisValues.length && leftAxisValues.every((value) => value > 0) ? 'log' : 'auto'
+  const rightAxisScale = parsed.yAxisRight?.scale === 'log' && rightAxisValues.length && rightAxisValues.every((value) => value > 0) ? 'log' : 'auto'
+  const tooltipFormatter = (value: unknown, name: unknown) => {
+    const item = series.find((entry) => entry.name === String(name) || entry.key === String(name))
+    const unit = item?.axis === 'right' ? parsed.yAxisRight?.unit : parsed.yAxisLeft?.unit
+    return [String(value) + (unit ?? parsed.unit ?? ''), String(name)]
+  }
   return <section className="aeris-rich-card aeris-chart-card" aria-label={(parsed.title || parsed.type) + ' chart'}>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
     <div className="aeris-chart-canvas"><ResponsiveContainer width="100%" height={280}>
       {parsed.type === 'pie' || parsed.type === 'donut'
         ? <PieChart><Pie data={data} dataKey={valueKey} nameKey={nameKey} cx="50%" cy="48%" outerRadius={94} innerRadius={parsed.type === 'donut' ? 54 : 0} paddingAngle={2} label>
             {data.map((item, index) => <Cell key={String(item[nameKey]) + index} fill={COLORS[index % COLORS.length]} />)}
-          </Pie><Tooltip contentStyle={chartStyle} /><Legend /></PieChart>
-        : parsed.type === 'scatter'
+          </Pie><Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend /></PieChart>
+        : parsed.type === 'scatter' || parsed.type === 'bubble'
           ? <ScatterChart margin={{ top: 12, right: 16, bottom: 18, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
-              <XAxis type="number" dataKey={parsed.xKey ?? 'x'} stroke="var(--aeris-chart-axis, #9296aa)" />
-              <YAxis type="number" dataKey={parsed.yKey ?? 'y'} stroke="var(--aeris-chart-axis, #9296aa)" />
-              <Tooltip contentStyle={chartStyle} /><Scatter data={data} fill={COLORS[0]} />
+              <XAxis type="number" dataKey={parsed.xKey ?? 'x'} scale={xScale} domain={[parsed.xMin ?? 'auto', parsed.xMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: 'insideBottom', offset: -8 } : undefined} />
+              <YAxis type="number" dataKey={parsed.yKey ?? 'y'} scale={yScale} domain={[parsed.yMin ?? 'auto', parsed.yMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: 'insideLeft' } : undefined} />
+              {parsed.type === 'bubble' && <ZAxis type="number" dataKey={parsed.sizeKey ?? 'z'} range={[70, 520]} />}
+              <Tooltip contentStyle={chartStyle} labelFormatter={(label, payload) => payload?.[0]?.payload?.[parsed.nameKey ?? 'label'] ?? label} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} />
+              {parsed.type === 'bubble' && parsed.series?.length === data.length
+                ? parsed.series.map((item, index) => <Scatter key={item.key} name={item.name ?? item.key} data={[data[index]]} fill={item.color ?? COLORS[index % COLORS.length]} />)
+                : <Scatter name={defaultSeriesLabel} data={data} fill={COLORS[0]} />}
+              {parsed.type === 'bubble' && parsed.series?.length === data.length && <Legend />}
             </ScatterChart>
           : parsed.type === 'radar'
             ? <RadarChart data={data} outerRadius="76%"><PolarGrid stroke="var(--aeris-chart-grid, #36394a)" />
                 <PolarAngleAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><PolarRadiusAxis stroke="var(--aeris-chart-axis, #9296aa)" />
                 {series.map((item, index) => <Radar key={item.key} name={item.name ?? item.key} dataKey={item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.22} />)}
-                <Tooltip contentStyle={chartStyle} /><Legend /></RadarChart>
-            : parsed.type === 'bar'
-              ? <BarChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
-                  <Tooltip contentStyle={chartStyle} /><Legend />
-                  {series.map((item, index) => <Bar key={item.key} dataKey={item.key} name={item.name ?? item.key} fill={item.color ?? COLORS[index % COLORS.length]} radius={[4, 4, 0, 0]} />)}
-                </BarChart>
+                <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend /></RadarChart>
+            : parsed.type === 'composed'
+              ? <ComposedChart data={data} margin={{ top: 12, right: rightAxisPresent ? 36 : 28, bottom: 12, left: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
+                  <XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} />
+                  <YAxis yAxisId="left" width={leftAxisLabel ? 62 : 48} scale={leftAxisScale} domain={parsed.yAxisLeft?.min !== undefined || parsed.yAxisLeft?.max !== undefined ? [parsed.yAxisLeft?.min ?? "auto", parsed.yAxisLeft?.max ?? "auto"] : ["auto", "auto"]} stroke="var(--aeris-chart-axis, #9296aa)" label={leftAxisLabel ? { value: leftAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
+                  {rightAxisPresent && <YAxis yAxisId="right" orientation="right" width={rightAxisLabel ? 62 : 48} scale={rightAxisScale} domain={parsed.yAxisRight?.min !== undefined || parsed.yAxisRight?.max !== undefined ? [parsed.yAxisRight?.min ?? "auto", parsed.yAxisRight?.max ?? "auto"] : ["auto", "auto"]} stroke="var(--aeris-chart-axis, #9296aa)" label={rightAxisLabel ? { value: rightAxisLabel, angle: 90, position: "insideRight" } : undefined} />}
+                  <Tooltip contentStyle={chartStyle} formatter={tooltipFormatter} /><Legend />
+                  {series.map((item, index) => {
+                    const color = item.color ?? COLORS[index % COLORS.length]
+                    const name = item.name ?? item.key
+                    const axis = item.axis === 'right' ? 'right' : 'left'
+                    if (item.type === 'bar') return <Bar key={item.key} yAxisId={axis} dataKey={item.key} name={name} fill={color} radius={[4, 4, 0, 0]} />
+                    if (item.type === 'area') return <Area key={item.key} yAxisId={axis} type="monotone" dataKey={item.key} name={name} stroke={color} fill={color} fillOpacity={0.18} />
+                    return <Line key={item.key} yAxisId={axis} type="monotone" dataKey={item.key} name={name} stroke={color} strokeWidth={2.5} dot={{ r: 3 }} />
+                  })}
+                </ComposedChart>
+              : parsed.type === 'bar'
+                ? <BarChart data={data} layout={parsed.layout === 'horizontal' ? 'vertical' : 'horizontal'} margin={{ top: 12, right: 28, bottom: 12, left: 8 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
+                    {parsed.layout === 'horizontal'
+                      ? <><XAxis type="number" scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis type="category" dataKey={xKey} width={100} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} /></>
+                      : <><XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} scale={yScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} /></>}
+                    <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
+                    {series.map((item, index) => <Bar key={item.key} dataKey={item.key} name={item.name ?? item.key} fill={item.color ?? COLORS[index % COLORS.length]} stackId={parsed.stacked ? 'stack' : undefined} radius={parsed.stacked ? undefined : [4, 4, 0, 0]}>{parsed.layout === 'horizontal' && parsed.showValues !== false && <LabelList dataKey={item.key} position="right" fill="var(--aeris-chart-text, #e9e7f5)" fontSize={11} />}</Bar>)}
+                  </BarChart>
               : parsed.type === 'area'
                 ? <AreaChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
-                    <Tooltip contentStyle={chartStyle} /><Legend />
-                    {series.map((item, index) => <Area key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.2} />)}
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} scale={yScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
+                    <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
+                    {series.map((item, index) => <Area key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.2} stackId={parsed.stacked ? 'stack' : undefined} />)}
                   </AreaChart>
                 : <LineChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
-                    <Tooltip contentStyle={chartStyle} /><Legend />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} scale={yScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
+                    <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
                     {series.map((item, index) => <Line key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} strokeWidth={2.5} dot={{ r: 3 }} />)}
                   </LineChart>}
     </ResponsiveContainer></div>

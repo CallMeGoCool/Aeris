@@ -39,7 +39,7 @@ omits the `mermaid` fence label. Common supported Mermaid families include:
 
 Aeris also accepts the older `vennDiagram ...` shorthand and converts it to
 its native Venn renderer. HTML line breaks accidentally included in Mermaid
-labels are normalized before parsing. Invalid source stays inside the diagram
+labels and standalone `//` comment lines are normalized to Mermaid syntax before parsing. The renderer does not guess a different diagram family when the model emits the wrong one; it validates and renders the declared Mermaid family. Invalid source stays inside the diagram
 card; Mermaid parser diagnostics are not injected into the chat page.
 
 For simple mathematical sketches, use a fenced `geometry` block with JSON.
@@ -73,10 +73,19 @@ Use a fenced code block labelled `chart` containing JSON, not HTML or JavaScript
 ~~~
 
 Supported data-chart types:
-- `bar`, `line`, `area`
+- `bar`, `line`, `area`, `composed` (mixed bar / line / area series)
 - `pie`, `donut`
-- `scatter`, `radar`
+- `scatter`, `bubble`, `radar`
 - `venn` (two or three sets, including subset relationships)
+- Common aliases such as `column`, `histogram`, `horizontal_bar`, `stacked_bar`, `stacked_area`, `doughnut`, `spline`, `scatterplot` and `bubble_chart` are normalized to supported renderers.
+- Chart payloads can use row objects (`data: [{label, value}]`), parallel `labels` + `data` / `values` arrays, `categories` + `values`, `x` + `y` coordinate arrays, scatter `dataPoints` (`[{x, y}]`), category-to-value objects, or Chart.js-style `labels` + `datasets`.
+- Multiple series can be expressed as datasets or named entries such as `data: [{name: "Solar", values: [...]}, ...]`; these are transposed into shared category rows. Uneven series are padded with null values rather than dropped.
+- Row-oriented inputs infer category and numeric fields from the data itself (for example `state` + `population`, `date` + `temperature`, or `service` + `responseTime`). Time is not fixed to either axis: explicit axis metadata and the actual field types determine the mapping. Nested cells shaped like `{value, color}` are flattened into numeric series while retaining valid series colours.
+- Bar charts support vertical and horizontal layouts, grouped and stacked series, and end-of-bar value labels. Radar inputs can use dimension rows with multiple compared entities or a single dimension/value object. Bubble inputs can infer semantic fields such as GDP per capita, life expectancy and population from their names and axis labels.
+- Combined/composed charts accept per-series bar/line/area styles and optional `yAxisLeft` / `yAxisRight` metadata for dual scales. Each axis can define its own `scale` (`linear` or guarded `log`) and numeric `min` / `max` domain; series are assigned to the matching axis by their declared keys. Percentage, rate and margin series are inferred as line/right-axis candidates when metadata is incomplete. Cartesian charts support numeric/time X-axis modes and logarithmic X/Y scales; a log scale is used only when the plotted values are all positive.
+- Sampled multi-function data (series with named `points: [{x, y}]`) is converted into a multi-series line chart. A genuine mathematical expression still uses the interactive function plotter.
+- Axis labels are supported through `xAxisLabel` and `yAxisLabel`; common alternate metadata such as `yAxisLabels` and `valueUnit` is normalized. Units are shown in hover tooltips, including per-axis units for dual-axis charts.
+- Input recovery removes JSON comments only outside quoted strings, preserves URL/text content, repairs trailing commas and narrow extra-quote errors, and closes missing delimiters only when the remaining structure is unambiguous. A limited one-line row-brace repair handles a common generated-data slip. Arbitrary JavaScript is never evaluated. The pure chart normaliser has a dependency-free Node regression suite (`npm run test:charts`).
 
 Additional interactive chart blocks:
 
@@ -100,11 +109,15 @@ Unit converter categories: length, area, mass, time, speed, volume,
 temperature, energy, power, pressure, frequency, angle and data.
 
 Function plots and calculators use a small arithmetic expression parser; they
-do not use `eval`, `Function`, or execute model-supplied JavaScript.
+do not use `eval`, `Function`, or execute model-supplied JavaScript. Function
+plots accept common notation such as `y = x² - 4x + 3`, implicit multiplication
+(`4x`, `2(x+1)`), and standard operators; unsupported syntax is rejected safely.
+Quadratic plots also mark detected real roots and the turning point when they fall within the plotted range. The parser has dedicated regression tests included in `npm run test:charts`.
 Parameters are bounded and calculations happen locally in the browser.
 
 Timeline blocks accept both `tasks` and common model-generated `events` fields;
-`start_date` / `end_date` are normalized to `start` / `end`. Geological ranges
+`start_date` / `end_date` are normalized to `start` / `end`. Calendar dates in ISO or
+DD/MM/YYYY format are accepted. Geological ranges
 such as `54 MYA` and `50 MYA` are supported alongside calendar dates.
 
 Chart data must be supported by the conversation or clearly labelled as

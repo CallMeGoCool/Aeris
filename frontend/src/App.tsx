@@ -339,6 +339,7 @@ function App() {
   const suppressScrollDirectionRef = useRef(false)
   const hasReachedScrollableRef = useRef(false)
   const scrollDirectionResetTimerRef = useRef<number | null>(null)
+  const lastMessageClientHeightRef = useRef(0)
 
   useEffect(() => {
     try { window.localStorage.setItem(WORKSPACE_LAYOUT_STORAGE_KEY, JSON.stringify({ sidebarOpen, inspectorOpen })) } catch { /* Storage may be unavailable in restricted browser contexts. */ }
@@ -776,6 +777,7 @@ function App() {
     suppressScrollDirectionRef.current = false
     hasReachedScrollableRef.current = false
     lastMessageScrollTopRef.current = 0
+    lastMessageClientHeightRef.current = messageScrollRef.current?.clientHeight ?? 0
     programmaticScrollTargetRef.current = null
     setTopbarHidden(false)
     setShowScrollLatest(false)
@@ -862,7 +864,9 @@ function App() {
     if (!container) return
     const nearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 90
     const currentTop = container.scrollTop
+    const currentClientHeight = container.clientHeight
     const previousTop = lastMessageScrollTopRef.current
+    const layoutChanged = lastMessageClientHeightRef.current > 0 && Math.abs(currentClientHeight - lastMessageClientHeightRef.current) > 1
     const programmaticTarget = programmaticScrollTargetRef.current
 
     // Keep model/context controls available until the message pane genuinely
@@ -874,6 +878,9 @@ function App() {
       setTopbarHidden(false)
     } else if (suppressScrollDirectionRef.current) {
       // Ignore the scroll delta caused by the header collapsing after a jump to latest.
+    } else if (layoutChanged) {
+      // The top bar animates the message pane's height. Browser scroll anchoring
+      // can move scrollTop during that layout change; it is not user direction.
     } else if (programmaticTarget !== null) {
       lastMessageScrollTopRef.current = currentTop
       if (Math.abs(currentTop - programmaticTarget) <= 3) programmaticScrollTargetRef.current = null
@@ -884,6 +891,7 @@ function App() {
     }
 
     lastMessageScrollTopRef.current = currentTop
+    lastMessageClientHeightRef.current = currentClientHeight
     shouldAutoScrollRef.current = nearBottom
     setShowScrollLatest(!nearBottom)
   }
@@ -897,6 +905,7 @@ function App() {
     const target = Math.max(0, container.scrollHeight - container.clientHeight)
     container.scrollTop = target
     lastMessageScrollTopRef.current = container.scrollTop
+    lastMessageClientHeightRef.current = container.clientHeight
     setTopbarHidden(true)
     setShowScrollLatest(false)
     scrollDirectionResetTimerRef.current = window.setTimeout(() => {
