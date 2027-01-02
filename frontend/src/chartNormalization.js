@@ -7,11 +7,12 @@ const CHART_TYPES = new Set([
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 const isNumeric = (value) => typeof value === 'number' && Number.isFinite(value)
-const toNumberOrNull = (value) => {
+const isNumericLike = (value) => isNumeric(value) || typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
+const toChartValue = (value) => {
   if (value === null || value === undefined || value === '') return null
   if (isNumeric(value)) return value
   if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value)
-  return null
+  return value
 }
 const cleanKey = (value, fallback) => {
   const key = String(value ?? fallback).trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^\d/, '_$&').slice(0, 60)
@@ -43,7 +44,7 @@ function transposeDatasets(datasets, labels, xKey) {
   const length = Math.max(labels?.length ?? 0, ...normalizedSeries.map((item) => item.values.length))
   const rows = Array.from({ length }, (_, index) => {
     const row = { [xKey]: labelAt(labels, index) }
-    for (const item of normalizedSeries) row[item.key] = toNumberOrNull(item.values[index])
+    for (const item of normalizedSeries) row[item.key] = toChartValue(item.values[index])
     return row
   })
   return {
@@ -113,8 +114,8 @@ export function normalizeChartPayload(value) {
 
   if (!Array.isArray(spec.data) && isRecord(spec.data)) {
     const entries = Object.entries(spec.data)
-    if (entries.length && entries.every(([, item]) => toNumberOrNull(item) !== null || item === null)) {
-      spec.data = entries.map(([label, item]) => ({ [xKey]: label, value: toNumberOrNull(item) }))
+    if (entries.length && entries.every(([, item]) => isNumericLike(item) || item === null)) {
+      spec.data = entries.map(([label, item]) => ({ [xKey]: label, value: toChartValue(item) }))
       spec.xKey = xKey
       spec.yKey = 'value'
       spec.valueKey = spec.valueKey ?? 'value'
@@ -125,7 +126,7 @@ export function normalizeChartPayload(value) {
 
   if (Array.isArray(spec.x) && Array.isArray(spec.y) && !Array.isArray(spec.data)) {
     const length = Math.max(spec.x.length, spec.y.length)
-    spec.data = Array.from({ length }, (_, index) => ({ x: spec.x[index] ?? String(index + 1), y: toNumberOrNull(spec.y[index]) }))
+    spec.data = Array.from({ length }, (_, index) => ({ x: spec.x[index] ?? String(index + 1), y: toChartValue(spec.y[index]) }))
     spec.xKey = 'x'
     spec.yKey = 'y'
     return spec
