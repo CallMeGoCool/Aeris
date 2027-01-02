@@ -121,7 +121,7 @@ export function repairChartJson(source) {
   const lines = text.split(/\r?\n/)
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
-    if (!/^\s*\{\s*["'](?:year|date|label|name|state|category)["']\s*:/.test(line)) continue
+    if (!/^\s*\{\s*["'](?:year|date|timestamp|time|month|label|name|state|category|attribute|dimension|region|country|service|product)["']\s*:/.test(line)) continue
     const next = lines.slice(index + 1).find((item) => item.trim())
     if (!next || !/^\s*(?:\{|\])/.test(next)) continue
     let depth = 0
@@ -239,7 +239,7 @@ function normalizeAxisMetadata(spec) {
   }
   if (spec.xAxisType === undefined) spec.xAxisType = spec.x_axis_type
   if (spec.yAxisType === undefined) spec.yAxisType = spec.y_axis_type
-  const scaleName = (value) => /log/i.test(String(value)) ? 'log' : /time|date/i.test(String(value)) ? 'time' : undefined
+  const scaleName = (value) => /log/i.test(String(value)) ? 'log' : undefined
   if (spec.xScale === undefined) spec.xScale = spec.xAxisScale ?? scaleName(spec.xAxisType)
   if (spec.yScale === undefined) spec.yScale = spec.yAxisScale ?? scaleName(spec.yAxisType)
 }
@@ -251,6 +251,13 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? xKey)
   const numericKeys = inferNumericKeys(rows, categoryKey)
   if (categoryKey && !spec.xKey) spec.xKey = categoryKey
+  if (!categoryKey && ['line', 'area', 'composed'].includes(spec.type) && Object.keys(first).includes('x') && Object.keys(first).includes('y')) {
+    spec.xKey = 'x'
+    spec.yKey = spec.yKey ?? 'y'
+    if (!Array.isArray(spec.series) || !spec.series.length) spec.series = [{ key: spec.yKey, name: spec.yAxisLabel ?? spec.unit ?? spec.yKey }]
+  }
+  const xValues = spec.xKey ? rows.map((row) => row[spec.xKey]) : []
+  if (spec.xAxisType === undefined && xValues.length && xValues.every((item) => isNumericLike(item))) spec.xAxisType = 'number'
   if (spec.type === 'bubble') {
     inferBubbleAxes(spec, rows, categoryKey, numericKeys)
     return
