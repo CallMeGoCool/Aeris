@@ -30,7 +30,7 @@ const uniqueKey = (candidate, used, fallback) => {
 }
 const labelAt = (labels, index) => labels?.[index] ?? String(index + 1)
 const semanticKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, '')
-const CATEGORY_KEYS = ['label', 'name', 'category', 'date', 'time', 'timestamp', 'year', 'month', 'state', 'country', 'region', 'city', 'attribute', 'dimension', 'metric', 'factor', 'skill', 'product', 'group']
+const CATEGORY_KEYS = ['label', 'name', 'category', 'date', 'time', 'timestamp', 'year', 'month', 'quarter', 'period', 'week', 'day', 'hour', 'state', 'country', 'region', 'city', 'attribute', 'dimension', 'metric', 'factor', 'skill', 'product', 'productname', 'brand', 'model', 'team', 'company', 'department', 'symbol', 'ticker', 'platform', 'device', 'group', 'id', 'zip', 'postalcode']
 const X_SEMANTICS = ['gdppercapita', 'income', 'revenue', 'sales', 'distance', 'temperature', 'time', 'date', 'year', 'month', 'hours', 'age', 'x']
 const Y_SEMANTICS = ['lifeexpectancy', 'growthrate', 'profitmargin', 'percentage', 'rate', 'score', 'height', 'speed', 'y']
 const SIZE_SEMANTICS = ['population', 'populationbillions', 'size', 'volume', 'magnitude', 'weight', 'z']
