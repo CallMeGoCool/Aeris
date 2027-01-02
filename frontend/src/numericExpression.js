@@ -13,7 +13,7 @@ export function normalizeNumericExpression(input) {
   // Insert explicit multiplication for common mathematical shorthand (4x, 2(x+1), (x+1)(x-1)).
   source = source
     .replace(/(\d|\))\s*(?=[A-Za-z_(])/g, '$1*')
-    .replace(/([A-Za-z_]\w*|\))\s*(?=\()/g, '$1*')
+    .replace(/\b([A-Za-z_]\w*)\s*(?=\()/g, (match, name) => /^(?:sin|cos|tan|sqrt|abs|ln|log|exp|floor|ceil)$/i.test(name) ? name + '(' : name + '*(')
     .replace(/\)\s*(?=[A-Za-z_])/g, ')*')
   return source
 }
