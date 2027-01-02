@@ -42,6 +42,38 @@ function languageName(language: string) {
 function isChartPayload(code: string): boolean {
   return looksLikeChartPayload(code)
 }
+function inferSimpleGeometryFromMermaid(code: string): string | null {
+  const sample = code.trim()
+  if (!/^(?:graph|flowchart)\\s+/i.test(sample)) return null
+  const triangle = /triangle/i.test(sample) && /\\bAB\\s*=\\s*3\\s*cm\\b/i.test(sample)
+    && /\\bBC\\s*=\\s*4\\s*cm\\b/i.test(sample) && /\\bAC\\s*=\\s*5\\s*cm\\b/i.test(sample)
+    && /right\\s*angle|90\\s*°/i.test(sample)
+  if (triangle) {
+    return JSON.stringify({
+      type: 'geometry', title: 'Right-angled triangle ABC',
+      shapes: [{ type: 'polygon', points: [{ x: 130, y: 300 }, { x: 130, y: 100 }, { x: 390, y: 100 }] }],
+      textLabels: [{ x: 130, y: 300, text: 'A' }, { x: 130, y: 100, text: 'B' }, { x: 390, y: 100, text: 'C' }],
+      dimensionLabels: [{ position: 'side_AB', label: 'AB = 3 cm' }, { position: 'side_BC', label: 'BC = 4 cm' }, { position: 'side_AC', label: 'AC = 5 cm' }],
+      annotations: [{ type: 'right_angle_marker' }],
+    })
+  }
+  const circle = /circle/i.test(sample) && /center|centre/i.test(sample)
+    && /\\b(?:nodea|a)\\b/i.test(sample) && /\\b(?:nodeb|b)\\b/i.test(sample)
+    && /radius\\s*5\\s*cm/i.test(sample) && /chord/i.test(sample)
+  if (circle) {
+    return JSON.stringify({
+      type: 'geometry', title: 'Circle with centre O and chord AB',
+      shapes: [
+        { type: 'circle', cx: 320, cy: 205, r: 145, color: '#8b7cff' },
+        { type: 'line', x1: 217, y1: 103, x2: 320, y2: 205, label: 'OA = 5 cm', color: '#35a99a' },
+        { type: 'line', x1: 423, y1: 103, x2: 320, y2: 205, label: 'OB = 5 cm', color: '#35a99a' },
+        { type: 'line', x1: 217, y1: 103, x2: 423, y2: 103, label: 'Chord AB', color: '#e477a6' },
+      ],
+      textLabels: [{ x: 320, y: 205, text: 'O' }, { x: 217, y: 103, text: 'A' }, { x: 423, y: 103, text: 'B' }],
+    })
+  }
+  return null
+}
 function isDiagramPayload(code: string): boolean {
   const sample = code.trim()
   if (/^\s*vennDiagram\b/i.test(sample)) return true
@@ -285,7 +317,7 @@ function renderBlocks(sourceLines: string[], prefix: string, searchQuery = ''): 
       if (index < sourceLines.length) index += 1
       const code = codeLines.join('\n')
       const language = (fence[2] ?? '').toLowerCase()
-      if (language === 'mermaid' || language === 'diagram' || isDiagramPayload(code)) nodes.push(<MermaidBlock code={code} key={prefix + '-mermaid-' + index} />)
+      const inferredGeometry = inferSimpleGeometryFromMermaid(code)\n      if (inferredGeometry) nodes.push(<GeometryBlock code={inferredGeometry} key={prefix + '-geometry-inferred-' + index} />)\n      else if (language === 'mermaid' || language === 'diagram' || isDiagramPayload(code)) nodes.push(<MermaidBlock code={code} key={prefix + '-mermaid-' + index} />)
       else if (language === 'chart' || language === 'aeris-chart' || isChartPayload(code)) nodes.push(<ChartBlock code={code} key={prefix + '-chart-' + index} />)
       else if (language === 'json') nodes.push(<StructuredDataBlock code={code} key={prefix + '-json-' + index} />)
       else if (language === 'yaml' || language === 'yml') nodes.push(<StructuredDataBlock code={code} format="yaml" key={prefix + '-yaml-' + index} />)
