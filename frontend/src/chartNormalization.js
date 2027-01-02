@@ -324,9 +324,11 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   } else if (spec.yKey && (!Array.isArray(spec.series) || !spec.series.length)) {
     spec.series = [{ key: spec.yKey, name: spec.yAxisLabel ?? spec.unit ?? spec.yKey }]
   }
-  if (spec.type === 'composed' && isRecord(spec.yAxisLeft) && isRecord(spec.yAxisRight)) {
-    const leftKeys = [spec.yAxisLeft.key, spec.yAxisLeft.dataKey, ...(Array.isArray(spec.yAxisLeft.series) ? spec.yAxisLeft.series : [])].filter((item) => typeof item === 'string')
-    const rightKeys = [spec.yAxisRight.key, spec.yAxisRight.dataKey, ...(Array.isArray(spec.yAxisRight.series) ? spec.yAxisRight.series : [])].filter((item) => typeof item === 'string')
+  if (spec.type === 'composed' && (isRecord(spec.yAxisLeft) || isRecord(spec.yAxisRight))) {
+    const left = isRecord(spec.yAxisLeft) ? spec.yAxisLeft : {}
+    const right = isRecord(spec.yAxisRight) ? spec.yAxisRight : {}
+    const leftKeys = [left.key, left.dataKey, ...(Array.isArray(left.series) ? left.series : [])].filter((item) => typeof item === 'string')
+    const rightKeys = [right.key, right.dataKey, ...(Array.isArray(right.series) ? right.series : [])].filter((item) => typeof item === 'string')
     spec.series = (spec.series ?? []).map((item) => ({
       ...item,
       ...(leftKeys.includes(item.key) ? { axis: 'left' } : {}),
