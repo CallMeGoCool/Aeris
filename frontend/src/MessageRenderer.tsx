@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import './MessageRenderer.css'
-import { ChartBlock, GeometryBlock, MathExpression, MermaidBlock } from './RichContent'
+import { ChartBlock, GeometryBlock, looksLikeChartPayload, MathExpression, MermaidBlock } from './RichContent'
 import InteractiveTable from './InteractiveTable'
 import StructuredDataBlock from './StructuredDataBlock'
 import DiffBlock from './DiffBlock'
@@ -40,13 +40,7 @@ function languageName(language: string) {
   return value || 'text'
 }
 function isChartPayload(code: string): boolean {
-  if (code.length > 30000) return false
-  try {
-    const value: unknown = JSON.parse(code)
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-    const type = (value as Record<string, unknown>).type
-    return typeof type === 'string' && ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'radar', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(type)
-  } catch { return false }
+  return looksLikeChartPayload(code)
 }
 function isDiagramPayload(code: string): boolean {
   const sample = code.trim()
