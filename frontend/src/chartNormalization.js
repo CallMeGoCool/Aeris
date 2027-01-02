@@ -229,7 +229,9 @@ function normalizeAxisMetadata(spec) {
   if (spec.unit === undefined) spec.unit = spec.valueUnit ?? spec.value_unit
   if (spec.layout === undefined) {
     const orientation = String(spec.orientation ?? spec.direction ?? '').toLowerCase()
-    if (/horizontal|landscape/.test(orientation) || spec.yAxisLabels !== undefined || spec.y_axis_labels !== undefined) spec.layout = 'horizontal'
+    const yLooksCategorical = typeof spec.yAxisLabel === 'string' && /state|country|category|name|region|city|product|team|service|department/i.test(spec.yAxisLabel)
+    const xLooksNumeric = typeof spec.xAxisLabel === 'string' && /population|value|amount|revenue|sales|count|score|percentage|percent|rate|million|billion|\$|%/i.test(spec.xAxisLabel)
+    if (/horizontal|landscape/.test(orientation) || spec.yAxisLabels !== undefined || spec.y_axis_labels !== undefined || yLooksCategorical && xLooksNumeric) spec.layout = 'horizontal'
   }
   if (spec.layout === undefined && /horizontal/.test(String(spec.type))) spec.layout = 'horizontal'
   if (spec.yAxisLabel === undefined) {
@@ -248,11 +250,21 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   if (!rows.length) return
   const first = rows[0]
   if (!isRecord(first)) return
+  const keys = Object.keys(first)
+  if (spec.xKey && !keys.includes(spec.xKey)) delete spec.xKey
+  if (spec.yKey && !keys.includes(spec.yKey)) delete spec.yKey
+  if (spec.sizeKey && !keys.includes(spec.sizeKey)) delete spec.sizeKey
+  if (Array.isArray(spec.series)) spec.series = spec.series.filter((item) => isRecord(item) && keys.includes(item.key))
   const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? xKey)
   const numericKeys = inferNumericKeys(rows, categoryKey)
   if (spec.type === 'bubble') {
     // The category field names each bubble; it is not automatically the X axis.
     inferBubbleAxes(spec, rows, categoryKey, numericKeys)
+    return
+  }
+  if (spec.type === 'pie' || spec.type === 'donut') {
+    if (!spec.nameKey || !keys.includes(spec.nameKey)) spec.nameKey = categoryKey ?? keys.find((key) => typeof first[key] === 'string') ?? 'label'
+    if (!spec.valueKey || !keys.includes(spec.valueKey)) spec.valueKey = numericKeys[0] ?? 'value'
     return
   }
   if (categoryKey && !spec.xKey) spec.xKey = categoryKey
@@ -300,9 +312,15 @@ export function normalizeChartPayload(value) {
   if (spec.type === undefined && (spec.chartType !== undefined || spec.kind !== undefined)) spec.type = spec.chartType ?? spec.kind
   const rawType = String(spec.type ?? spec.chartType ?? spec.kind ?? '').toLowerCase().replace(/[\s-]+/g, '_')
   if (!CHART_TYPES.has(rawType)) return spec
-  if (rawType === 'combined') spec.type = 'composed'
-  if (rawType === 'step') spec.type = 'line'
-  if (rawType === 'step_line') spec.type = 'line'
+  const aliases = {
+    column: 'bar', column_chart: 'bar', histogram: 'bar', horizontal_bar: 'bar', horizontal_bars: 'bar', horizontalbar: 'bar',
+    grouped_bar: 'bar', groupedbar: 'bar', stacked_bar: 'bar', stackedbar: 'bar', stacked_column: 'bar',
+    doughnut: 'donut', spline: 'line', step: 'line', step_line: 'line', scatterplot: 'scatter', bubble_chart: 'bubble',
+    stacked_area: 'area', stackedarea: 'area', combo: 'composed', combination: 'composed', combined: 'composed', mixed: 'composed',
+  }
+  if (aliases[rawType]) spec.type = aliases[rawType]
+  if (/^horizontal/.test(rawType)) spec.layout = 'horizontal'
+  if (/^stacked/.test(rawType)) spec.stacked = true
   if (spec.title === undefined && typeof spec.name === 'string') spec.title = spec.name
   if (spec.stacked === undefined && (spec.stacking === true || spec.stack === true || /stacked/i.test(String(spec.title ?? '')) || /stacked/.test(rawType))) spec.stacked = true
   normalizeAxisMetadata(spec)
