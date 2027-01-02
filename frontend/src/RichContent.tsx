@@ -4,7 +4,7 @@ import mermaid from 'mermaid'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
-  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, LabelList,
+  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, LabelList, ReferenceLine, ReferenceDot,
 } from 'recharts'
 import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
 import { compileNumericExpression } from './numericExpression.js'
@@ -625,6 +625,31 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
     }
     return rows
   }, [compiled, spec.xMin, spec.xMax, spec.samples, values])
+  const quadraticAnnotations = useMemo(() => {
+    if (!compiled.fn || !/(?:\\^|\\*\\*)\\s*2|²/.test(spec.expression ?? '')) return { roots: [] as Array<{ x: number; y: number }>, vertex: null as { x: number; y: number } | null }
+    const finite = data.filter((point) => Number.isFinite(point.y))
+    const roots: Array<{ x: number; y: number }> = []
+    for (let index = 1; index < finite.length && roots.length < 2; index += 1) {
+      const previous = finite[index - 1]
+      const current = finite[index]
+      if (previous.y === 0) roots.push({ x: previous.x, y: 0 })
+      else if (previous.y * current.y < 0) {
+        const x = previous.x + (0 - previous.y) * (current.x - previous.x) / (current.y - previous.y)
+        roots.push({ x, y: 0 })
+      }
+    }
+    let vertex: { x: number; y: number } | null = null
+    for (let index = 1; index < finite.length - 1; index += 1) {
+      const previous = finite[index - 1].y
+      const current = finite[index].y
+      const next = finite[index + 1].y
+      if ((current < previous && current < next) || (current > previous && current > next)) {
+        vertex = { x: finite[index].x, y: current }
+        break
+      }
+    }
+    return { roots, vertex }
+  }, [compiled, data, spec.expression])
   return <section className="aeris-rich-card aeris-chart-card aeris-function-plot" aria-label="Interactive function plot">
     {spec.title && <h4 className="aeris-chart-title">{spec.title}</h4>}
     <div className="aeris-function-expression"><span>y =</span> <code>{spec.expression}</code></div>
@@ -635,6 +660,9 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
             <XAxis type="number" dataKey="x" domain={[spec.xMin ?? -10, spec.xMax ?? 10]} stroke="var(--aeris-chart-axis, #9296aa)" />
             <YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
+            <ReferenceLine y={0} stroke="var(--aeris-chart-axis, #9296aa)" strokeDasharray="4 4" />
+            {quadraticAnnotations.roots.map((point, index) => <ReferenceDot key={'root-' + index} x={point.x} y={point.y} r={4} fill="#35b8a5" stroke="#172033" label="Root" />)}
+            {quadraticAnnotations.vertex && <ReferenceDot x={quadraticAnnotations.vertex.x} y={quadraticAnnotations.vertex.y} r={4} fill="#f0a35e" stroke="#172033" label="Vertex" />}
             <Tooltip contentStyle={{ background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }} />
             <Line type="monotone" dataKey="y" stroke={COLORS[0]} strokeWidth={2.5} dot={false} connectNulls={false} />
           </LineChart>
