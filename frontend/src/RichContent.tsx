@@ -31,8 +31,8 @@ type ChartSpec = {
   yAxisType?: string
   xScale?: string
   yScale?: string
-  yAxisLeft?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[] }
-  yAxisRight?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[] }
+  yAxisLeft?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[]; scale?: string; min?: number; max?: number }
+  yAxisRight?: { label?: string; unit?: string; key?: string; dataKey?: string; series?: string[]; scale?: string; min?: number; max?: number }
   showValues?: boolean
   layout?: 'horizontal' | 'vertical'
   stacked?: boolean
@@ -378,6 +378,9 @@ function isChartSpec(value: unknown): value is ChartSpec {
     if (spec[key] !== undefined && (!spec[key] || typeof spec[key] !== 'object' || Array.isArray(spec[key]))) return false
     const axis = spec[key] as Record<string, unknown> | undefined
     if (axis && ['label', 'unit', 'key', 'dataKey'].some((field) => axis[field] !== undefined && (typeof axis[field] !== 'string' || (axis[field] as string).length > 100))) return false
+    if (axis && axis.scale !== undefined && !['linear', 'log', 'auto'].includes(String(axis.scale))) return false
+    if (axis && ['min', 'max'].some((field) => axis[field] !== undefined && (typeof axis[field] !== 'number' || !Number.isFinite(axis[field] as number)))) return false
+    if (axis?.min !== undefined && axis.max !== undefined && Number(axis.min) >= Number(axis.max)) return false
     if (axis?.series !== undefined && (!Array.isArray(axis.series) || axis.series.length > 6 || !axis.series.every((item) => typeof item === 'string' && item.length <= 80))) return false
   }
   if (spec.unit !== undefined && (typeof spec.unit !== 'string' || spec.unit.length > 100)) return false
@@ -707,6 +710,10 @@ export function ChartBlock({ code }: { code: string }) {
   const rightAxisPresent = parsed.type === 'composed' && series.some((item) => item.axis === 'right')
   const leftAxisLabel = parsed.yAxisLeft?.label ?? parsed.yAxisLabel
   const rightAxisLabel = parsed.yAxisRight?.label ?? ''
+  const leftAxisValues = series.filter((item) => item.axis !== 'right').flatMap((item) => numericValues(item.key))
+  const rightAxisValues = series.filter((item) => item.axis === 'right').flatMap((item) => numericValues(item.key))
+  const leftAxisScale = parsed.yAxisLeft?.scale === 'log' && leftAxisValues.length && leftAxisValues.every((value) => value > 0) ? 'log' : 'auto'
+  const rightAxisScale = parsed.yAxisRight?.scale === 'log' && rightAxisValues.length && rightAxisValues.every((value) => value > 0) ? 'log' : 'auto'
   const tooltipFormatter = (value: unknown, name: unknown) => {
     const item = series.find((entry) => entry.name === String(name) || entry.key === String(name))
     const unit = item?.axis === 'right' ? parsed.yAxisRight?.unit : parsed.yAxisLeft?.unit
@@ -736,8 +743,8 @@ export function ChartBlock({ code }: { code: string }) {
               ? <ComposedChart data={data} margin={{ top: 12, right: rightAxisPresent ? 28 : 16, bottom: 8, left: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
                   <XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} />
-                  <YAxis yAxisId="left" width={leftAxisLabel ? 62 : 48} scale={yScale} stroke="var(--aeris-chart-axis, #9296aa)" label={leftAxisLabel ? { value: leftAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
-                  {rightAxisPresent && <YAxis yAxisId="right" orientation="right" width={rightAxisLabel ? 62 : 48} stroke="var(--aeris-chart-axis, #9296aa)" label={rightAxisLabel ? { value: rightAxisLabel, angle: 90, position: "insideRight" } : undefined} />}
+                  <YAxis yAxisId="left" width={leftAxisLabel ? 62 : 48} scale={leftAxisScale} domain={parsed.yAxisLeft?.min !== undefined || parsed.yAxisLeft?.max !== undefined ? [parsed.yAxisLeft?.min ?? "auto", parsed.yAxisLeft?.max ?? "auto"] : ["auto", "auto"]} stroke="var(--aeris-chart-axis, #9296aa)" label={leftAxisLabel ? { value: leftAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
+                  {rightAxisPresent && <YAxis yAxisId="right" orientation="right" width={rightAxisLabel ? 62 : 48} scale={rightAxisScale} domain={parsed.yAxisRight?.min !== undefined || parsed.yAxisRight?.max !== undefined ? [parsed.yAxisRight?.min ?? "auto", parsed.yAxisRight?.max ?? "auto"] : ["auto", "auto"]} stroke="var(--aeris-chart-axis, #9296aa)" label={rightAxisLabel ? { value: rightAxisLabel, angle: 90, position: "insideRight" } : undefined} />}
                   <Tooltip contentStyle={chartStyle} formatter={tooltipFormatter} /><Legend />
                   {series.map((item, index) => {
                     const color = item.color ?? COLORS[index % COLORS.length]
