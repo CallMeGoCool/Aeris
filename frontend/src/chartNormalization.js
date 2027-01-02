@@ -224,8 +224,22 @@ function inferBubbleAxes(spec, rows, categoryKey, numericKeys) {
 }
 
 function normalizeAxisMetadata(spec) {
-  if (spec.xAxisLabel === undefined) spec.xAxisLabel = spec.xLabel ?? spec.x_axis_label
-  if (spec.yAxisLabel === undefined) spec.yAxisLabel = spec.yLabel ?? spec.y_axis_label
+  const xAxis = isRecord(spec.xAxis) ? spec.xAxis : {}
+  const yAxis = isRecord(spec.yAxis) ? spec.yAxis : {}
+  if (typeof spec.xAxis === 'string' && spec.xAxisLabel === undefined) spec.xAxisLabel = spec.xAxis
+  if (typeof spec.yAxis === 'string' && spec.yAxisLabel === undefined) spec.yAxisLabel = spec.yAxis
+  if (spec.xAxisLabel === undefined) spec.xAxisLabel = spec.xLabel ?? spec.x_axis_label ?? xAxis.label ?? xAxis.title ?? xAxis.name
+  if (spec.yAxisLabel === undefined) spec.yAxisLabel = spec.yLabel ?? spec.y_axis_label ?? yAxis.label ?? yAxis.title ?? yAxis.name
+  if (spec.xAxisType === undefined) spec.xAxisType = xAxis.type
+  if (spec.yAxisType === undefined) spec.yAxisType = yAxis.type
+  if (spec.xScale === undefined) spec.xScale = xAxis.scale
+  if (spec.yScale === undefined) spec.yScale = yAxis.scale
+  if (spec.yAxisLeft === undefined && spec.yAxisLeftLabel !== undefined) spec.yAxisLeft = { label: spec.yAxisLeftLabel, unit: spec.yAxisLeftUnit }
+  if (spec.yAxisRight === undefined && spec.yAxisRightLabel !== undefined) spec.yAxisRight = { label: spec.yAxisRightLabel, unit: spec.yAxisRightUnit }
+  for (const key of ['yAxisLeft', 'yAxisRight']) {
+    if (typeof spec[key] === 'string') spec[key] = { label: spec[key] }
+    else if (isRecord(spec[key])) spec[key] = { ...spec[key], label: spec[key].label ?? spec[key].title ?? spec[key].axisLabel ?? spec[key].name }
+  }
   if (spec.unit === undefined) spec.unit = spec.valueUnit ?? spec.value_unit
   if (spec.layout === undefined) {
     const orientation = String(spec.orientation ?? spec.direction ?? '').toLowerCase()
@@ -241,6 +255,8 @@ function normalizeAxisMetadata(spec) {
   }
   if (spec.xAxisType === undefined) spec.xAxisType = spec.x_axis_type
   if (spec.yAxisType === undefined) spec.yAxisType = spec.y_axis_type
+  if (spec.xAxisType === 'numeric' || spec.xAxisType === 'value') spec.xAxisType = 'number'
+  if (spec.yAxisType === 'numeric' || spec.yAxisType === 'value') spec.yAxisType = 'number'
   const scaleName = (value) => /log/i.test(String(value)) ? 'log' : undefined
   if (spec.xScale === undefined) spec.xScale = spec.xAxisScale ?? scaleName(spec.xAxisType)
   if (spec.yScale === undefined) spec.yScale = spec.yAxisScale ?? scaleName(spec.yAxisType)
@@ -373,6 +389,15 @@ export function normalizeChartPayload(value) {
 
   if (Array.isArray(spec.data) && spec.data.length > 0 && isRecord(spec.data[0])) {
     const first = spec.data[0]
+    if (Array.isArray(spec.series)) {
+      spec.series = spec.series.map((item) => {
+        if (!isRecord(item)) return item
+        const key = item.key ?? item.dataKey ?? (typeof item.name === 'string' && Object.prototype.hasOwnProperty.call(first, item.name) ? item.name : undefined)
+        const axis = item.axis ?? item.yAxisId ?? item.yAxis
+        const type = item.type === 'column' ? 'bar' : item.type
+        return { ...item, ...(key ? { key } : {}), ...(axis === 'right' || axis === 'y2' || axis === 2 ? { axis: 'right' } : axis === 'left' || axis === 'y1' || axis === 1 ? { axis: 'left' } : {}), ...(type ? { type } : {}) }
+      })
+    }
     // Normalize common {label,value}, {date,value}, and domain-specific row shapes.
     if (spec.type === 'function' && spec.data.some((row) => isRecord(row) && (row.label !== undefined || row.date !== undefined) && isNumericLike(row.value))) {
       spec.type = 'line'
