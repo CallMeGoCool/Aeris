@@ -130,20 +130,20 @@ export function repairChartJson(source) {
     for (const character of line) {
       if (inString) {
         if (escaped) escaped = false
-        else if (character === '\\\\') escaped = true
+        else if (character === '\\') escaped = true
         else if (character === '"') inString = false
       } else if (character === '"') inString = true
       else if (character === '{') depth += 1
       else if (character === '}') depth -= 1
     }
     if (depth > 0) {
-      const comma = /,\\s*$/.test(line)
+      const comma = /,\s*$/.test(line)
       lines[index] = (comma ? line.replace(/,\\s*$/, '') : line) + '}'.repeat(Math.min(depth, 3)) + (comma ? ',' : '')
     }
   }
-  text = lines.join('\\n')
-    .replace(/(:\\s*-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"(?=\\s*[,}\\]])/g, '$1')
-    .replace(/,\\s*([}\\]])/g, '$1')
+  text = lines.join('\n')
+    .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
+    .replace(/,\s*([}\]])/g, '$1')
 
   const stack = []
   let inString = false
