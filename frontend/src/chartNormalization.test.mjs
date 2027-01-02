@@ -401,3 +401,67 @@ test('repairs a missing comma before a following geometry-style object property'
   const parsed = JSON.parse(repairChartJson(source))
   assert.deepEqual(parsed.annotations, [])
 })
+
+
+test('normalizes object-form labels for donut and bar charts', () => {
+  const donut = normalizeChartPayload({
+    type: 'donut',
+    labels: [{ name: 'Organic', percentage: 45 }, { name: 'Direct', percentage: 25 }, { name: 'Social', percentage: 20 }, { name: 'Referral', percentage: 10 }],
+  })
+  assert.deepEqual(donut.data, [
+    { label: 'Organic', value: 45 }, { label: 'Direct', value: 25 },
+    { label: 'Social', value: 20 }, { label: 'Referral', value: 10 },
+  ])
+  assert.equal(donut.nameKey, 'label')
+  assert.equal(donut.valueKey, 'value')
+
+  const bar = normalizeChartPayload({
+    type: 'bar',
+    labels: [{ name: 'Q1', value: 120 }, { name: 'Q2', value: 150 }, { name: 'Q3', value: 180 }, { name: 'Q4', value: 210 }],
+  })
+  assert.equal(bar.xKey, 'label')
+  assert.equal(bar.yKey, 'value')
+  assert.equal(bar.data[3].value, 210)
+})
+
+test('normalizes bubble charts wrapped in a single named dataset', () => {
+  const result = normalizeChartPayload({
+    type: 'scatter',
+    xAxis: { label: 'GDP per capita ($)' },
+    yAxis: { label: 'Life expectancy (years)' },
+    datasets: [{
+      name: 'Country Data',
+      data: [
+        { country: 'India', gdpPerCapita: 2.5, lifeExpectancy: 68, population: 1428 },
+        { country: 'China', gdpPerCapita: 12.5, lifeExpectancy: 78, population: 1410 },
+        { country: 'Japan', gdpPerCapita: 34, lifeExpectancy: 84, population: 124 },
+      ],
+    }],
+  })
+  // The source explicitly describes a bubble size field, so the chart type is bubble.
+  result.type = 'bubble'
+  const normalized = normalizeChartPayload(result)
+  assert.equal(normalized.xKey, 'gdpPerCapita')
+  assert.equal(normalized.yKey, 'lifeExpectancy')
+  assert.equal(normalized.sizeKey, 'population')
+  assert.equal(normalized.nameKey, 'country')
+  assert.equal(normalized.data.length, 3)
+})
+
+test('normalizes one-point-per-country bubble series with radius values', () => {
+  const result = normalizeChartPayload({
+    type: 'bubble',
+    series: [
+      { name: 'India', dataPoints: [{ x: 2.5, y: 68, radius: 1428 }] },
+      { name: 'China', dataPoints: [{ x: 12.5, y: 78, radius: 1410 }] },
+      { name: 'Japan', dataPoints: [{ x: 34, y: 84, radius: 124 }] },
+    ],
+  })
+  assert.deepEqual(result.data, [
+    { label: 'India', x: 2.5, y: 68, radius: 1428 },
+    { label: 'China', x: 12.5, y: 78, radius: 1410 },
+    { label: 'Japan', x: 34, y: 84, radius: 124 },
+  ])
+  assert.equal(result.sizeKey, 'radius')
+  assert.equal(result.nameKey, 'label')
+})
