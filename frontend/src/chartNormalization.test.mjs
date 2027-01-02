@@ -438,14 +438,12 @@ test('normalizes bubble charts wrapped in a single named dataset', () => {
       ],
     }],
   })
-  // The source explicitly describes a bubble size field, so the chart type is bubble.
-  result.type = 'bubble'
-  const normalized = normalizeChartPayload(result)
-  assert.equal(normalized.xKey, 'gdpPerCapita')
-  assert.equal(normalized.yKey, 'lifeExpectancy')
-  assert.equal(normalized.sizeKey, 'population')
-  assert.equal(normalized.nameKey, 'country')
-  assert.equal(normalized.data.length, 3)
+  assert.equal(result.type, 'bubble')
+  assert.equal(result.xKey, 'gdpPerCapita')
+  assert.equal(result.yKey, 'lifeExpectancy')
+  assert.equal(result.sizeKey, 'population')
+  assert.equal(result.nameKey, 'country')
+  assert.equal(result.data.length, 3)
 })
 
 test('normalizes one-point-per-country bubble series with radius values', () => {
