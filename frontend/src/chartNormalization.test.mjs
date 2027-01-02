@@ -326,3 +326,16 @@ test('accepts object axis metadata and series dataKey aliases', () => {
     { key: 'margin', axis: 'right' },
   ])
 })
+
+test('preserves independent composed-axis scale and domain metadata', () => {
+  const result = normalizeChartPayload({
+    type: 'composed',
+    data: [{ year: '2024', revenue: 120, users: 24000 }, { year: '2025', revenue: 180, users: 41000 }],
+    yAxisLeft: { label: 'Revenue', series: ['revenue'], scale: 'linear', min: 0, max: 200 },
+    yAxisRight: { label: 'Users', series: ['users'], scale: 'log', min: 1000 },
+  })
+  assert.equal(result.series.find((item) => item.key === 'revenue').axis, 'left')
+  assert.equal(result.series.find((item) => item.key === 'users').axis, 'right')
+  assert.equal(result.yAxisLeft.max, 200)
+  assert.equal(result.yAxisRight.scale, 'log')
+})
