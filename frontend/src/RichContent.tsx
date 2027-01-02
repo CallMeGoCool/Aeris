@@ -4,21 +4,23 @@ import mermaid from 'mermaid'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
-  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
+  ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
+import { normalizeChartPayload } from './chartNormalization.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
-type ChartRow = Record<string, string | number>
+type ChartRow = Record<string, string | number | null>
 type ChartSeries = { key: string; name?: string; color?: string; type?: 'bar' | 'line' | 'area' }
 type FunctionParameter = { key: string; label?: string; min: number; max: number; step?: number; default: number }
 type TimelineTask = { name: string; start: string; end: string; group?: string; color?: string }
 type ChartSpec = {
-  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'radar' | 'composed' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
+  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'bubble' | 'radar' | 'composed' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
   title?: string
   data?: ChartRow[]
   xKey?: string
   yKey?: string
+  sizeKey?: string
   nameKey?: string
   valueKey?: string
   xAxisLabel?: string
@@ -353,7 +355,7 @@ function VennDiagram({ spec }: { spec: ChartSpec }) {
 function isChartSpec(value: unknown): value is ChartSpec {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const spec = value as Record<string, unknown>
-  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'radar', 'composed', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
+  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'bubble', 'radar', 'composed', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
   if (spec.layout !== undefined && !['horizontal', 'vertical'].includes(String(spec.layout))) return false
   if (spec.stacked !== undefined && typeof spec.stacked !== 'boolean') return false
   if (['xAxisLabel', 'yAxisLabel'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 100))) return false
@@ -361,7 +363,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
   if (spec.overlap !== undefined && (typeof spec.overlap !== 'string' || spec.overlap.length > 300)) return false
   if (spec.note !== undefined && (typeof spec.note !== 'string' || spec.note.length > 500)) return false
   if (spec.relationship !== undefined && !['subset', 'overlap'].includes(String(spec.relationship))) return false
-  if (['xKey', 'yKey', 'nameKey', 'valueKey'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 80))) return false
+  if (['xKey', 'yKey', 'sizeKey', 'nameKey', 'valueKey'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 80))) return false
   if (spec.series !== undefined && (
     !Array.isArray(spec.series) || spec.series.length > 6 ||
     !spec.series.every((item) => {
@@ -401,7 +403,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
     if (!row || typeof row !== 'object' || Array.isArray(row)) return false
     const values = row as Record<string, unknown>
     return Object.keys(values).length <= 20 && Object.entries(values).every(([key, item]) =>
-      key.length <= 80 && (typeof item === 'number' && Number.isFinite(item) || typeof item === 'string' && item.length <= 1000),
+      key.length <= 80 && (item === null || typeof item === 'number' && Number.isFinite(item) || typeof item === 'string' && item.length <= 1000),
     )
   })
 }
@@ -423,14 +425,15 @@ function formatTimelinePosition(value: number, reference: string): string {
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 function normalizeChartSpec(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-  const spec = value as Record<string, unknown>
+  const normalizedInput = normalizeChartPayload(value)
+  if (!normalizedInput || typeof normalizedInput !== 'object' || Array.isArray(normalizedInput)) return normalizedInput
+  const spec = normalizedInput as Record<string, unknown>
   const rawType = typeof spec.type === 'string' ? spec.type.toLowerCase().replace(/[\s-]+/g, '_') : ''
   const aliases: Record<string, { type: string; stacked?: boolean; layout?: 'horizontal' | 'vertical' }> = {
     column: { type: 'bar' }, column_chart: { type: 'bar' }, histogram: { type: 'bar' },
     horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' }, horizontalbar: { type: 'bar', layout: 'horizontal' },
     stacked_bar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true },
-    grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, scatterplot: { type: 'scatter' },
+    grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, scatterplot: { type: 'scatter' }, bubble_chart: { type: 'bubble' },
     stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
   }
   const alias = aliases[rawType]
@@ -739,7 +742,7 @@ export function ChartBlock({ code }: { code: string }) {
   const xKey = parsed.xKey ?? 'label'
   const nameKey = parsed.nameKey ?? 'label'
   const valueKey = parsed.valueKey ?? 'value'
-  const series = (parsed.series?.length ? parsed.series : [{ key: 'value', name: 'Value' }]).slice(0, 6)
+  const series = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: parsed.yKey ?? 'Value' }]).slice(0, 6)
   const chartStyle = { background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }
   return <section className="aeris-rich-card aeris-chart-card" aria-label={(parsed.title || parsed.type) + ' chart'}>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
@@ -748,11 +751,12 @@ export function ChartBlock({ code }: { code: string }) {
         ? <PieChart><Pie data={data} dataKey={valueKey} nameKey={nameKey} cx="50%" cy="48%" outerRadius={94} innerRadius={parsed.type === 'donut' ? 54 : 0} paddingAngle={2} label>
             {data.map((item, index) => <Cell key={String(item[nameKey]) + index} fill={COLORS[index % COLORS.length]} />)}
           </Pie><Tooltip contentStyle={chartStyle} /><Legend /></PieChart>
-        : parsed.type === 'scatter'
+        : parsed.type === 'scatter' || parsed.type === 'bubble'
           ? <ScatterChart margin={{ top: 12, right: 16, bottom: 18, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
               <XAxis type="number" dataKey={parsed.xKey ?? 'x'} stroke="var(--aeris-chart-axis, #9296aa)" />
               <YAxis type="number" dataKey={parsed.yKey ?? 'y'} stroke="var(--aeris-chart-axis, #9296aa)" />
+              {parsed.type === 'bubble' && <ZAxis type="number" dataKey={parsed.sizeKey ?? 'z'} range={[70, 520]} />}
               <Tooltip contentStyle={chartStyle} /><Scatter data={data} fill={COLORS[0]} />
             </ScatterChart>
           : parsed.type === 'radar'
@@ -762,7 +766,7 @@ export function ChartBlock({ code }: { code: string }) {
                 <Tooltip contentStyle={chartStyle} /><Legend /></RadarChart>
             : parsed.type === 'composed'
               ? <ComposedChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} />
                   <Tooltip contentStyle={chartStyle} /><Legend />
                   {series.map((item, index) => {
                     const color = item.color ?? COLORS[index % COLORS.length]
