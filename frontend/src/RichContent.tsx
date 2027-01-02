@@ -8,7 +8,7 @@ import {
 } from 'recharts'
 import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
 import { compileNumericExpression, normalizeNumericExpression } from './numericExpression.js'
-import { normalizeGeometrySpec, safeGeometryColor, type GeometrySpec, type GeometryShape } from './geometryNormalization.js'
+import { normalizeGeometrySpec, safeGeometryColor } from './geometryNormalization.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
