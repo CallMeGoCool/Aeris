@@ -273,3 +273,15 @@ test('recognizes additional harmless chart aliases', () => {
   assert.equal(normalizeChartPayload({ type: 'combined', data: [{ year: '2024', revenue: 10 }] }).type, 'composed')
   assert.equal(normalizeChartPayload({ type: 'horizontal-bar', data: [{ state: 'A', value: 2 }] }).layout, 'horizontal')
 })
+
+
+test('maps numeric x/y line coordinates onto their actual axes', () => {
+  const result = normalizeChartPayload({
+    type: 'line',
+    dataPoints: [{ x: 0, y: 0 }, { x: 1, y: 0.8 }, { x: 2, y: 0 }],
+  })
+  assert.equal(result.xKey, 'x')
+  assert.equal(result.yKey, 'y')
+  assert.equal(result.xAxisType, 'number')
+  assert.equal(result.series[0].key, 'y')
+})
