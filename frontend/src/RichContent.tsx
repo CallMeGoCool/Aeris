@@ -142,7 +142,7 @@ function normalizeGeometrySpec(value: unknown): GeometrySpec | null {
       let x = item.x, y = item.y
       if (vertices.length) {
         const nearest = vertices.map((point) => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).sort((a, b) => a.distance - b.distance)[0]
-        if (nearest.distance <= 60) { x = nearest.point.x; y = nearest.point.y; vertexNames.set(text, { x, y }) }
+        if (nearest.distance <= 60) { x = nearest.point.x; y = nearest.point.y; vertexNames.set(text.match(/^[A-Za-z]/)?.[0].toUpperCase() ?? text, { x, y }) }
       }
       labels.push({ x, y, text })
     }
