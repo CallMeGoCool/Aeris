@@ -8,6 +8,7 @@ import {
 } from 'recharts'
 import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
 import { compileNumericExpression, normalizeNumericExpression } from './numericExpression.js'
+import { normalizeGeometrySpec, safeGeometryColor, type GeometrySpec, type GeometryShape } from './geometryNormalization.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
@@ -72,120 +73,6 @@ export function MathExpression({ expression, display = false }: { expression: st
 }
 
 
-type GeometryShape =
-  | { type: 'point'; x: number; y: number; label?: string; color?: string }
-  | { type: 'line'; x1: number; y1: number; x2: number; y2: number; label?: string; color?: string }
-  | { type: 'circle'; cx: number; cy: number; r: number; label?: string; color?: string }
-  | { type: 'rect'; x: number; y: number; width: number; height: number; label?: string; color?: string }
-  | { type: 'polygon'; points: Array<{ x: number; y: number }>; label?: string; color?: string }
-type GeometryLabel = { x: number; y: number; text: string }
-type GeometryDimension = { x1: number; y1: number; x2: number; y2: number; text: string }
-type RightAngleMarker = { x: number; y: number; ux: number; uy: number; vx: number; vy: number }
-type GeometrySpec = {
-  title?: string; width?: number; height?: number; shapes: GeometryShape[]
-  labels?: GeometryLabel[]; dimensions?: GeometryDimension[]; rightAngles?: RightAngleMarker[]
-}
-function safeGeometryColor(value: unknown): string {
-  return typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value) ? value : '#8b7cff'
-}
-function validCoordinate(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1000
-}
-function normalizeGeometrySpec(value: unknown): GeometrySpec | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
-  const source = value as Record<string, unknown>
-  if (typeof source.title === 'string' && source.title.length > 160) return null
-  const width = source.width ?? 640
-  const height = source.height ?? 400
-  if (typeof width !== 'number' || !Number.isFinite(width) || width < 100 || width > 1000) return null
-  if (typeof height !== 'number' || !Number.isFinite(height) || height < 100 || height > 1000) return null
-  if (!Array.isArray(source.shapes) || source.shapes.length < 1 || source.shapes.length > 100) return null
-  const shapes: GeometryShape[] = []
-  for (const raw of source.shapes) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-    const item = raw as Record<string, unknown>
-    const type = String(item.type ?? '').toLowerCase() as GeometryShape['type']
-    const label = typeof item.label === 'string' && item.label.length <= 80 ? item.label : undefined
-    const color = typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color) ? item.color : undefined
-    if (type === 'point' && validCoordinate(item.x) && validCoordinate(item.y)) shapes.push({ type, x: item.x, y: item.y, ...(label ? { label } : {}), ...(color ? { color } : {}) })
-    else if (type === 'line' && [item.x1, item.y1, item.x2, item.y2].every(validCoordinate)) shapes.push({ type, x1: item.x1 as number, y1: item.y1 as number, x2: item.x2 as number, y2: item.y2 as number, ...(label ? { label } : {}), ...(color ? { color } : {}) })
-    else if (type === 'circle' && validCoordinate(item.cx) && validCoordinate(item.cy) && typeof item.r === 'number' && Number.isFinite(item.r) && item.r > 0 && item.r <= 500) shapes.push({ type, cx: item.cx, cy: item.cy, r: item.r, ...(label ? { label } : {}), ...(color ? { color } : {}) })
-    else if (type === 'rect' && validCoordinate(item.x) && validCoordinate(item.y) && typeof item.width === 'number' && item.width > 0 && item.width <= 1000 && typeof item.height === 'number' && item.height > 0 && item.height <= 1000) shapes.push({ type, x: item.x, y: item.y, width: item.width, height: item.height, ...(label ? { label } : {}), ...(color ? { color } : {}) })
-    else if (type === 'polygon') {
-      let points: unknown = item.points
-      if (!Array.isArray(points)) {
-        const coordinatePairs: Array<{ x: number; y: number }> = []
-        for (let index = 1; index <= 50; index += 1) {
-          const x = item['x' + index], y = item['y' + index]
-          if (x === undefined && y === undefined) break
-          if (!validCoordinate(x) || !validCoordinate(y)) return null
-          coordinatePairs.push({ x, y })
-        }
-        points = coordinatePairs
-      }
-      if (!Array.isArray(points) || points.length < 3 || points.length > 50 ||
-        !points.every((point) => !!point && typeof point === 'object' && validCoordinate((point as Record<string, unknown>).x) && validCoordinate((point as Record<string, unknown>).y))) return null
-      shapes.push({ type, points: points as Array<{ x: number; y: number }>, ...(label ? { label } : {}), ...(color ? { color } : {}) })
-    } else return null
-  }
-
-  const labels: GeometryLabel[] = []
-  const polygon = shapes.find((shape): shape is Extract<GeometryShape, { type: 'polygon' }> => shape.type === 'polygon')
-  const vertices = polygon?.points ?? []
-  const vertexNames = new Map<string, { x: number; y: number }>()
-  if (Array.isArray(source.textLabels)) {
-    for (const raw of source.textLabels.slice(0, 100)) {
-      if (!raw || typeof raw !== 'object') continue
-      const item = raw as Record<string, unknown>
-      const text = typeof item.text === 'string' ? item.text.trim().slice(0, 40) : ''
-      if (!text || !validCoordinate(item.x) || !validCoordinate(item.y)) continue
-      let x = item.x, y = item.y
-      if (vertices.length) {
-        const nearest = vertices.map((point) => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).sort((a, b) => a.distance - b.distance)[0]
-        if (nearest.distance <= 60) { x = nearest.point.x; y = nearest.point.y; vertexNames.set(text.match(/^[A-Za-z]/)?.[0].toUpperCase() ?? text, { x, y }) }
-      }
-      labels.push({ x, y, text })
-    }
-  }
-  const dimensionSources = Array.isArray(source.dimensionLabels) ? source.dimensionLabels.slice(0, 50) : []
-  const dimensionPairs = dimensionSources.map((raw) => {
-    if (!raw || typeof raw !== 'object') return null
-    const item = raw as Record<string, unknown>
-    const text = typeof item.label === 'string' ? item.label.trim().slice(0, 80) : ''
-    const pair = String(item.position ?? '').match(/([A-Za-z])([A-Za-z])$/)
-    return text && pair ? { text, a: pair[1].toUpperCase(), b: pair[2].toUpperCase() } : null
-  }).filter((item): item is { text: string; a: string; b: string } => !!item)
-  if (vertices.length === 3 && dimensionPairs.length) {
-    const needed = [...new Set(dimensionPairs.flatMap((item) => [item.a, item.b]))]
-    const unassigned = vertices.filter((point) => ![...vertexNames.values()].some((known) => known.x === point.x && known.y === point.y))
-    for (const name of needed) {
-      if (vertexNames.has(name)) continue
-      const point = unassigned.shift()
-      if (point) { vertexNames.set(name, point); labels.push({ x: point.x, y: point.y, text: name }) }
-    }
-  }
-  const dimensions: GeometryDimension[] = []
-  for (const item of dimensionPairs) {
-    const a = vertexNames.get(item.a), b = vertexNames.get(item.b)
-    if (a && b) dimensions.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, text: item.text })
-  }
-
-  const rightAngles: RightAngleMarker[] = []
-  const hasRightAngleIntent = Array.isArray(source.annotations) && source.annotations.some((item) =>
-    !!item && typeof item === 'object' && String((item as Record<string, unknown>).type).toLowerCase() === 'right_angle_marker')
-  if (hasRightAngleIntent && vertices.length >= 3) {
-    for (let index = 0; index < vertices.length; index += 1) {
-      const current = vertices[index], previous = vertices[(index + vertices.length - 1) % vertices.length], next = vertices[(index + 1) % vertices.length]
-      const ax = previous.x - current.x, ay = previous.y - current.y
-      const bx = next.x - current.x, by = next.y - current.y
-      const al = Math.hypot(ax, ay), bl = Math.hypot(bx, by)
-      if (!al || !bl || Math.abs((ax * bx + ay * by) / (al * bl)) > 0.04) continue
-      rightAngles.push({ x: current.x, y: current.y, ux: ax / al, uy: ay / al, vx: bx / bl, vy: by / bl })
-      break
-    }
-  }
-  return { ...(typeof source.title === 'string' ? { title: source.title } : {}), width, height, shapes, labels, dimensions, rightAngles }
-}
 export function GeometryBlock({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
   async function copyGeometrySource() {
