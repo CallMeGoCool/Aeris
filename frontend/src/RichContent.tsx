@@ -807,7 +807,11 @@ export function ChartBlock({ code }: { code: string }) {
               <XAxis type="number" dataKey={parsed.xKey ?? 'x'} scale={xScale} domain={[parsed.xMin ?? 'auto', parsed.xMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: 'insideBottom', offset: -8 } : undefined} />
               <YAxis type="number" dataKey={parsed.yKey ?? 'y'} scale={yScale} domain={[parsed.yMin ?? 'auto', parsed.yMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: 'insideLeft' } : undefined} />
               {parsed.type === 'bubble' && <ZAxis type="number" dataKey={parsed.sizeKey ?? 'z'} range={[70, 520]} />}
-              <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Scatter name={defaultSeriesLabel} data={data} fill={COLORS[0]} />
+              <Tooltip contentStyle={chartStyle} labelFormatter={(label, payload) => payload?.[0]?.payload?.[parsed.nameKey ?? 'label'] ?? label} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} />
+              {parsed.type === 'bubble' && parsed.series?.length === data.length
+                ? parsed.series.map((item, index) => <Scatter key={item.key} name={item.name ?? item.key} data={[data[index]]} fill={item.color ?? COLORS[index % COLORS.length]} />)
+                : <Scatter name={defaultSeriesLabel} data={data} nameKey={parsed.nameKey ?? 'label'} fill={COLORS[0]} />}
+              {parsed.type === 'bubble' && parsed.series?.length === data.length && <Legend />}
             </ScatterChart>
           : parsed.type === 'radar'
             ? <RadarChart data={data} outerRadius="76%"><PolarGrid stroke="var(--aeris-chart-grid, #36394a)" />
