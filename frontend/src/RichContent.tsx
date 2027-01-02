@@ -6,7 +6,7 @@ import {
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis,
 } from 'recharts'
-import { normalizeChartPayload } from './chartNormalization.js'
+import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
@@ -36,6 +36,8 @@ type ChartSpec = {
   expression?: string
   xMin?: number
   xMax?: number
+  yMin?: number
+  yMax?: number
   samples?: number
   parameters?: FunctionParameter[]
   tasks?: TimelineTask[]
@@ -436,7 +438,7 @@ function normalizeChartSpec(value: unknown): unknown {
     horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' }, horizontalbar: { type: 'bar', layout: 'horizontal' },
     stacked_bar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true },
     grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, scatterplot: { type: 'scatter' }, bubble_chart: { type: 'bubble' },
-    stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
+    stacked_area: { type: 'area', stacked: true }, stackedarea: { type: 'area', stacked: true }, stacked_bar: { type: 'bar', stacked: true }, stackedbar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true }, grouped_bar: { type: 'bar' }, groupedbar: { type: 'bar' }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
   }
   const alias = aliases[rawType]
   const normalizedSpec = alias
@@ -706,7 +708,7 @@ function parseChartJson(code: string): unknown {
   const candidates = [code]
   // Repair only unambiguous formatting slips often found in generated JSON.
   // This deliberately avoids eval and broad JavaScript-to-JSON conversion.
-  const repaired = code
+  const repaired = repairChartJson(code)
     .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
     .replace(/,\s*([}\]])/g, '$1')
   if (repaired !== code) candidates.push(repaired)
@@ -744,7 +746,8 @@ export function ChartBlock({ code }: { code: string }) {
   const xKey = parsed.xKey ?? 'label'
   const nameKey = parsed.nameKey ?? 'label'
   const valueKey = parsed.valueKey ?? 'value'
-  const series = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value' }]).slice(0, 6)
+  const defaultSeriesLabel = parsed.yAxisLabel ?? parsed.unit ?? (parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value')
+  const series = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: defaultSeriesLabel }]).slice(0, 6)
   const chartStyle = { background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }
   return <section className="aeris-rich-card aeris-chart-card" aria-label={(parsed.title || parsed.type) + ' chart'}>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
@@ -756,10 +759,10 @@ export function ChartBlock({ code }: { code: string }) {
         : parsed.type === 'scatter' || parsed.type === 'bubble'
           ? <ScatterChart margin={{ top: 12, right: 16, bottom: 18, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
-              <XAxis type="number" dataKey={parsed.xKey ?? 'x'} stroke="var(--aeris-chart-axis, #9296aa)" />
-              <YAxis type="number" dataKey={parsed.yKey ?? 'y'} stroke="var(--aeris-chart-axis, #9296aa)" />
+              <XAxis type="number" dataKey={parsed.xKey ?? 'x'} domain={[parsed.xMin ?? 'auto', parsed.xMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: 'insideBottom', offset: -8 } : undefined} />
+              <YAxis type="number" dataKey={parsed.yKey ?? 'y'} domain={[parsed.yMin ?? 'auto', parsed.yMax ?? 'auto']} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: 'insideLeft' } : undefined} />
               {parsed.type === 'bubble' && <ZAxis type="number" dataKey={parsed.sizeKey ?? 'z'} range={[70, 520]} />}
-              <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Scatter data={data} fill={COLORS[0]} />
+              <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Scatter name={defaultSeriesLabel} data={data} fill={COLORS[0]} />
             </ScatterChart>
           : parsed.type === 'radar'
             ? <RadarChart data={data} outerRadius="76%"><PolarGrid stroke="var(--aeris-chart-grid, #36394a)" />
@@ -768,7 +771,7 @@ export function ChartBlock({ code }: { code: string }) {
                 <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend /></RadarChart>
             : parsed.type === 'composed'
               ? <ComposedChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
                   <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
                   {series.map((item, index) => {
                     const color = item.color ?? COLORS[index % COLORS.length]
@@ -783,18 +786,18 @@ export function ChartBlock({ code }: { code: string }) {
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
                     {parsed.layout === 'horizontal'
                       ? <><XAxis type="number" stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis type="category" dataKey={xKey} width={100} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} /></>
-                      : <><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} /></>}
+                      : <><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} /></>}
                     <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
                     {series.map((item, index) => <Bar key={item.key} dataKey={item.key} name={item.name ?? item.key} fill={item.color ?? COLORS[index % COLORS.length]} stackId={parsed.stacked ? 'stack' : undefined} radius={parsed.stacked ? undefined : [4, 4, 0, 0]} />)}
                   </BarChart>
               : parsed.type === 'area'
                 ? <AreaChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
                     <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
                     {series.map((item, index) => <Area key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.2} stackId={parsed.stacked ? 'stack' : undefined} />)}
                   </AreaChart>
                 : <LineChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis width={parsed.yAxisLabel ? 58 : 48} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
                     <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend />
                     {series.map((item, index) => <Line key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} strokeWidth={2.5} dot={{ r: 3 }} />)}
                   </LineChart>}
