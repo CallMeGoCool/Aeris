@@ -35,6 +35,12 @@ const X_SEMANTICS = ['gdppercapita', 'income', 'revenue', 'sales', 'distance', '
 const Y_SEMANTICS = ['lifeexpectancy', 'growthrate', 'profitmargin', 'percentage', 'rate', 'score', 'height', 'speed', 'y']
 const SIZE_SEMANTICS = ['population', 'populationbillions', 'size', 'volume', 'magnitude', 'weight', 'z']
 
+function keyFromAxisLabel(label, keys) {
+  if (typeof label !== 'string' || !label.trim()) return undefined
+  const normalized = semanticKey(label)
+  return keys.find((key) => semanticKey(key) === normalized)
+    ?? keys.find((key) => normalized.includes(semanticKey(key)) && semanticKey(key).length >= 3)
+}
 function inferCategoryKey(rows, preferred) {
   const keys = Object.keys(rows[0] ?? {})
   if (preferred && keys.includes(preferred)) return preferred
@@ -271,7 +277,9 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   if (spec.yKey && !keys.includes(spec.yKey)) delete spec.yKey
   if (spec.sizeKey && !keys.includes(spec.sizeKey)) delete spec.sizeKey
   if (Array.isArray(spec.series)) spec.series = spec.series.filter((item) => isRecord(item) && keys.includes(item.key))
-  const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? xKey)
+  const categoryAxisLabel = spec.layout === 'horizontal' ? spec.yAxisLabel : spec.xAxisLabel
+  const categoryFromLabel = keyFromAxisLabel(categoryAxisLabel, keys)
+  const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? categoryFromLabel ?? xKey)
   const numericKeys = inferNumericKeys(rows, categoryKey)
   if (spec.type === 'bubble') {
     // The category field names each bubble; it is not automatically the X axis.
@@ -303,8 +311,10 @@ function normalizeChartRows(spec, rows, labels, xKey) {
     if (dimension && !spec.xKey) spec.xKey = dimension
   }
   if (!spec.yKey) {
+    const valueAxisLabel = spec.layout === 'horizontal' ? spec.xAxisLabel : spec.yAxisLabel
+    const labelMatch = keyFromAxisLabel(valueAxisLabel, numericKeys)
     const preferred = ['value', 'count', 'amount', 'total', 'population', 'revenue', 'sales', 'y']
-    spec.yKey = preferred.find((key) => numericKeys.includes(key)) ?? numericKeys[0]
+    spec.yKey = labelMatch ?? preferred.find((key) => numericKeys.includes(key)) ?? numericKeys[0]
   }
   if (numericKeys.length > 1 && (!Array.isArray(spec.series) || !spec.series.length)) {
     spec.series = numericKeys.slice(0, 6).map((key) => ({ key, name: key }))
@@ -431,7 +441,7 @@ export function normalizeChartPayload(value) {
           || /margin|percentage|percent|rate|ratio|growth/.test(name)
         const leftHint = [left.key, left.dataKey, ...(Array.isArray(left.series) ? left.series : [])].some((key) => typeof key === 'string' && (key === item.key || semanticKey(key) === name))
         const seriesType = item.type ?? (/margin|percent|percentage|rate|ratio|growth/.test(name) ? 'line' : 'bar')
-        return { ...item, type: seriesType, axis: rightHint ? 'right' : leftHint ? 'left' : item.axis ?? 'left' }
+        return { ...item, type: seriesType, axis: item.axis ?? (rightHint ? 'right' : leftHint ? 'left' : 'left') }
       })
     }
   }
