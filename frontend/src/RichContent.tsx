@@ -7,6 +7,7 @@ import {
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, LabelList,
 } from 'recharts'
 import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
+import { compileNumericExpression } from './numericExpression.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
@@ -513,83 +514,7 @@ function TimelineBlock({ spec }: { spec: ChartSpec }) {
   </section>
 }
 
-type NumericExpression = (variables: Record<string, number>) => number
-function compileNumericExpression(source: string, allowed: Set<string>): NumericExpression {
-  const tokens = source.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[A-Za-z_][A-Za-z0-9_]*|\*\*|[+\-*/^(),]/g) ?? []
-  if (!tokens.length || tokens.length > 100 || tokens.join('').replace(/\s/g, '') !== source.replace(/\s/g, '')) throw new Error('Unsupported expression syntax.')
-  let index = 0
-  const peek = () => tokens[index]
-  const take = () => tokens[index++]
-  const functions: Record<string, (value: number) => number> = {
-    sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs,
-    ln: Math.log, log: Math.log10, exp: Math.exp, floor: Math.floor, ceil: Math.ceil,
-  }
-  function primary(): NumericExpression {
-    const token = take()
-    if (!token) throw new Error('Incomplete expression.')
-    if (token === '(') {
-      const value = additive()
-      if (take() !== ')') throw new Error('Missing closing parenthesis.')
-      return value
-    }
-    if (/^(?:\d|\.)/.test(token)) {
-      const value = Number(token)
-      if (!Number.isFinite(value)) throw new Error('Invalid number.')
-      return () => value
-    }
-    if (/^[A-Za-z_]/.test(token)) {
-      if (peek() === '(' && functions[token]) {
-        take()
-        const argument = additive()
-        if (take() !== ')') throw new Error('Function calls accept one argument.')
-        const fn = functions[token]
-        return (variables) => fn(argument(variables))
-      }
-      if (token === 'pi') return () => Math.PI
-      if (token === 'e') return () => Math.E
-      if (!allowed.has(token)) throw new Error('Unknown variable: ' + token)
-      return (variables) => variables[token] ?? 0
-    }
-    throw new Error('Unexpected token: ' + token)
-  }
-  function unary(): NumericExpression {
-    if (peek() === '+') { take(); return unary() }
-    if (peek() === '-') { take(); const value = unary(); return (variables) => -value(variables) }
-    return power()
-  }
-  function power(): NumericExpression {
-    const left = primary()
-    if (peek() === '^' || peek() === '**') {
-      take()
-      const right = unary()
-      return (variables) => Math.pow(left(variables), right(variables))
-    }
-    return left
-  }
-  function multiplicative(): NumericExpression {
-    let left = power()
-    while (peek() === '*' || peek() === '/') {
-      const operator = take()
-      const previous = left
-      const right = power()
-      left = operator === '*' ? (variables) => previous(variables) * right(variables) : (variables) => previous(variables) / right(variables)
-    }
-    return left
-  }
-  function additive(): NumericExpression {
-    let left = multiplicative()
-    while (peek() === '+' || peek() === '-') {
-      const operator = take()
-      const previous = left
-      const right = multiplicative()
-      left = operator === '+' ? (variables) => previous(variables) + right(variables) : (variables) => previous(variables) - right(variables)
-    }
-    return left
-  }
-  const expression = additive()
-  if (index !== tokens.length) throw new Error('Unexpected token: ' + peek())
-  return expression
-}
+
 
 const UNIT_GROUPS: Record<string, Array<{ unit: string; factor: number }>> = {
   length: [{ unit: 'm', factor: 1 }, { unit: 'km', factor: 1000 }, { unit: 'cm', factor: .01 }, { unit: 'mm', factor: .001 }, { unit: 'ft', factor: .3048 }, { unit: 'in', factor: .0254 }, { unit: 'mi', factor: 1609.344 }],
