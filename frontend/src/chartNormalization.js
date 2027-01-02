@@ -79,6 +79,146 @@ function transposeDatasets(datasets, labels, xKey) {
   }
 }
 
+
+const TOP_LEVEL_ALIASES = {
+  charttype: 'chartType', kind: 'kind', type: 'type', data: 'data', datapoints: 'dataPoints',
+  dataseries: 'dataSeries', datasets: 'datasets', series: 'series', categories: 'categories',
+  labels: 'labels', values: 'values', xvalues: 'xValues', yvalues: 'yValues',
+  xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
+  xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey', valuekey: 'valueKey',
+  yaxisl eft: 'yAxisLeft', yaxisright: 'yAxisRight', axes: 'axes', legend: 'legend',
+  title: 'title', unit: 'unit', orientation: 'orientation', layout: 'layout',
+}
+function canonicalizeFields(record, aliases) {
+  if (!isRecord(record)) return record
+  const result = { ...record }
+  const keys = Object.keys(record)
+  for (const [alias, canonical] of Object.entries(aliases)) {
+    const found = keys.find((key) => key.toLowerCase().replace(/[^a-z0-9]/g, '') === alias)
+    if (found && result[canonical] === undefined) result[canonical] = record[found]
+  }
+  return result
+}
+function canonicalizeChartSpec(source) {
+  const spec = canonicalizeFields(source, {
+    charttype: 'chartType', datapoints: 'dataPoints', dataseries: 'dataSeries',
+    xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
+    xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey',
+    valuekey: 'valueKey', yaxisleft: 'yAxisLeft', yaxisright: 'yAxisRight',
+    xaxisleft: 'xAxisLeft', xaxisright: 'xAxisRight', yaxislabels: 'yAxisLabels',
+    xaxislabels: 'xAxisLabels', xvalues: 'xValues', yvalues: 'yValues',
+  })
+  if (isRecord(spec.data) && (Array.isArray(spec.data.labels) || Array.isArray(spec.data.datasets))) {
+    spec.data = canonicalizeFields(spec.data, { labels: 'labels', datasets: 'datasets' })
+  }
+  if (Array.isArray(spec.series)) spec.series = spec.series.map((item) => canonicalizeFields(item, {
+    datakey: 'key', axisindex: 'axisIndex', yaxisi d: 'yAxisId', label: 'label',
+  }))
+  if (Array.isArray(spec.dataSeries)) spec.dataSeries = spec.dataSeries.map((item) => canonicalizeFields(item, {
+    datapoints: 'dataPoints', signalname: 'signalName', label: 'label', name: 'name',
+    axisindex: 'axisIndex', yaxisi d: 'yAxisId',
+  }))
+  return spec
+}
+function normalizeDataSeries(spec) {
+  if (!Array.isArray(spec.dataSeries) || spec.dataSeries.length < 1 || spec.dataSeries.length > 6) return false
+  const allPoints = spec.dataSeries.map((item) => item?.dataPoints)
+  if (!allPoints.every((points) => Array.isArray(points) && points.length > 0 && points.length <= 1000
+    && points.every((point) => isRecord(point) && point.x !== undefined && isNumericLike(point.y)))) return false
+  const labels = []
+  for (const points of allPoints) for (const point of points) {
+    const key = String(point.x)
+    if (!labels.includes(key)) labels.push(key)
+  }
+  const series = spec.dataSeries.map((item, index) => {
+    const key = uniqueKey(item.key ?? item.name ?? item.label, new Set(), 'series_' + (index + 1))
+    const axisIndex = item.axisIndex
+    const axis = axisIndex === 1 || axisIndex === 2 || item.yAxisId === 'right' || item.yAxisId === 'y2' ? 'right'
+      : axisIndex === 0 || axisIndex === -1 || item.yAxisId === 'left' || item.yAxisId === 'y1' ? 'left' : undefined
+    const type = item.type === 'column' ? 'bar' : item.type
+    return {
+      key, name: String(item.name ?? item.label ?? item.signalName ?? key).slice(0, 80),
+      ...(type === 'bar' || type === 'line' || type === 'area' ? { type } : {}),
+      ...(axis ? { axis } : {}),
+      ...(typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color) ? { color: item.color } : {}),
+      points: item.dataPoints,
+    }
+  })
+  const rows = labels.map((label) => {
+    const row = { label }
+    for (let index = 0; index < series.length; index += 1) {
+      const point = series[index].points.find((item) => String(item.x) === label)
+      row[series[index].key] = point ? toChartValue(point.y) : null
+    }
+    return row
+  })
+  spec.data = rows
+  spec.series = series.map(({ key, name, type, axis, color }) => ({ key, name, ...(type ? { type } : {}), ...(axis ? { axis } : {}), ...(color ? { color } : {}) }))
+  spec.xKey = 'label'
+  delete spec.dataSeries
+  return true
+}
+function flattenNestedCategoryRows(spec) {
+  if (!Array.isArray(spec.data) || !spec.data.length || !spec.data.every((row) => isRecord(row))) return false
+  const xKey = spec.xKey ?? spec.x_key ?? Object.keys(spec.data[0]).find((key) => CATEGORY_KEYS.includes(semanticKey(key)))
+  if (!xKey || !spec.data.every((row) => Array.isArray(row.companies) && row.companies.length > 0
+    && row.companies.every((item) => isRecord(item) && typeof item.name === 'string' && isNumericLike(item.value)))) return false
+  const names = [...new Set(spec.data.flatMap((row) => row.companies.map((item) => item.name)))].slice(0, 6)
+  if (names.length < 2 || names.length > 6) return false
+  const colors = new Map()
+  const rows = spec.data.map((row) => {
+    const next = { [xKey]: row[xKey] }
+    for (const company of row.companies) {
+      if (names.includes(company.name)) {
+        next[company.name] = toChartValue(company.value)
+        if (typeof company.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(company.color)) colors.set(company.name, company.color)
+      }
+    }
+    return next
+  })
+  spec.data = rows
+  spec.xKey = xKey
+  spec.series = names.map((name) => ({ key: name, name, ...(colors.has(name) ? { color: colors.get(name) } : {}) }))
+  delete spec.companies
+  return true
+}
+function normalizeAxesArray(spec) {
+  if (!Array.isArray(spec.axes)) return
+  for (const axis of spec.axes) {
+    if (!isRecord(axis)) continue
+    const label = axis.label ?? axis.title ?? axis.name ?? axis.unit
+    const orientation = String(axis.orientation ?? axis.position ?? '').toLowerCase()
+    const axisType = String(axis.type ?? '').toLowerCase()
+    if (/categorical|category|xaxis/.test(axisType) || /horizontal|bottom/.test(orientation)) {
+      if (label && spec.xAxisLabel === undefined) spec.xAxisLabel = label
+      continue
+    }
+    const target = /right|secondary|vertical_right/.test(orientation) ? 'yAxisRight' : /left|primary|vertical_left/.test(orientation) ? 'yAxisLeft' : null
+    if (target) {
+      spec[target] = {
+        ...(isRecord(spec[target]) ? spec[target] : {}),
+        ...(label ? { label } : {}),
+        ...(axis.unit ? { unit: axis.unit } : {}),
+        ...(isNumeric(axis.min) ? { min: axis.min } : {}),
+        ...(isNumeric(axis.max) ? { max: axis.max } : {}),
+      }
+    }
+  }
+}
+function applyLegendColors(spec) {
+  if (!Array.isArray(spec.legend) || !Array.isArray(spec.series)) return
+  const colors = new Map()
+  for (const item of spec.legend) {
+    if (!isRecord(item)) continue
+    const name = item.name ?? item.label ?? item.title ?? item.text
+    if (typeof name === 'string' && typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color)) colors.set(semanticKey(name), item.color)
+  }
+  spec.series = spec.series.map((item) => {
+    const color = colors.get(semanticKey(item.name ?? item.key))
+    return color && !item.color ? { ...item, color } : item
+  })
+}
+
 function stripJsonComments(source) {
   let output = ''
   let inString = false
@@ -355,6 +495,8 @@ export function normalizeChartPayload(value) {
   if (spec.title === undefined && typeof spec.name === 'string') spec.title = spec.name
   if (spec.stacked === undefined && (spec.stacking === true || spec.stack === true || /stacked/i.test(String(spec.title ?? '')) || /stacked/.test(rawType))) spec.stacked = true
   normalizeAxisMetadata(spec)
+  normalizeAxesArray(spec)
+  normalizeDataSeries(spec)
 
   const nested = isRecord(spec.data) ? spec.data : null
   const labels = Array.isArray(spec.labels) ? spec.labels
@@ -403,6 +545,7 @@ export function normalizeChartPayload(value) {
   delete spec.dataPoints
 
   if (Array.isArray(spec.data) && spec.data.length > 0 && isRecord(spec.data[0])) {
+    flattenNestedCategoryRows(spec)
     const first = spec.data[0]
     if (Array.isArray(spec.series)) {
       spec.series = spec.series.map((item) => {
@@ -509,6 +652,7 @@ export function normalizeChartPayload(value) {
       spec.series = [{ key: 'value', name: spec.title ?? 'Value' }]
     }
   }
+  applyLegendColors(spec)
   if (spec.type === 'bubble' && spec.sizeKey === undefined && typeof spec.bubbleSizeScale === 'string') {
     const key = Object.keys(spec.data?.[0] ?? {}).find((item) => /population|size|volume|weight/i.test(item))
     if (key) spec.sizeKey = key
