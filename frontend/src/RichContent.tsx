@@ -330,7 +330,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
   })
 }
 function parseTimelinePosition(value: string): number {
-  const geological = value.trim().match(/^(\\d+(?:\\.\\d+)?)\\s*(MYA|MA|KYA|KA)$/i)
+  const geological = value.trim().match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
   if (geological) {
     const scale = /^(MYA|MA)$/i.test(geological[2]) ? 1_000_000 : 1_000
     return -Number(geological[1]) * scale
@@ -338,7 +338,7 @@ function parseTimelinePosition(value: string): number {
   return Date.parse(value)
 }
 function formatTimelinePosition(value: number, reference: string): string {
-  const geological = reference.trim().match(/^(\\d+(?:\\.\\d+)?)\\s*(MYA|MA|KYA|KA)$/i)
+  const geological = reference.trim().match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
   if (geological) {
     const unit = geological[2].toUpperCase()
     const scale = /^(MYA|MA)$/.test(unit) ? 1_000_000 : 1_000
