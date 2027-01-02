@@ -127,3 +127,149 @@ test('repairs missing outer braces on one-line year rows without altering comple
   assert.equal(parsed.data[1].nuclear.value, 8)
   assert.equal(parsed.data[2].nuclear.value, 9)
 })
+
+
+test('repairs comments outside strings while preserving URLs and comment-like text', () => {
+  const source = [
+    '{',
+    '  "type": "line", // chart type',
+    '  "source": "https://example.test/a//b",',
+    '  "title": "literal // text",',
+    '  "data": [{"year":"2024","value":12,}],',
+    '}',
+  ].join('\n')
+  const parsed = JSON.parse(repairChartJson(source))
+  assert.equal(parsed.source, 'https://example.test/a//b')
+  assert.equal(parsed.title, 'literal // text')
+  assert.equal(parsed.data[0].value, 12)
+})
+
+test('repairs missing closing delimiters at end of a generated chart payload', () => {
+  const source = '{"type":"line","data":[{"label":"A","value":1},{"label":"B","value":2}]'
+  assert.deepEqual(JSON.parse(repairChartJson(source)).data, [{ label: 'A', value: 1 }, { label: 'B', value: 2 }])
+})
+
+test('normalizes a horizontal bar chart from domain-named dataPoints', () => {
+  const result = normalizeChartPayload({
+    type: 'bar',
+    xAxisLabel: 'Population (in Millions)',
+    yAxisLabels: ['State Name'],
+    valueUnit: 'Million',
+    dataPoints: [{ state: 'Uttar Pradesh', population: 241.5 }, { state: 'Maharashtra', population: 125.7 }],
+  })
+  assert.equal(result.layout, 'horizontal')
+  assert.equal(result.xKey, 'state')
+  assert.equal(result.yKey, 'population')
+  assert.equal(result.unit, 'Million')
+  assert.deepEqual(result.data, [
+    { state: 'Uttar Pradesh', population: 241.5 },
+    { state: 'Maharashtra', population: 125.7 },
+  ])
+})
+
+test('infers semantic GDP, life expectancy and population fields for bubble charts', () => {
+  const result = normalizeChartPayload({
+    type: 'bubble',
+    xAxisLabel: 'GDP per Capita (USD)',
+    yAxisLabel: 'Life Expectancy (Years)',
+    bubbleSizeScale: 'Bubble size represents population in billions',
+    dataPoints: [
+      { country: 'A', gdpPerCapita: 12000, lifeExpectancy: 72, populationBillions: 1.4 },
+      { country: 'B', gdpPerCapita: 45000, lifeExpectancy: 81, populationBillions: 0.3 },
+    ],
+  })
+  assert.equal(result.xKey, 'gdpPerCapita')
+  assert.equal(result.yKey, 'lifeExpectancy')
+  assert.equal(result.sizeKey, 'populationBillions')
+  assert.equal(result.nameKey, 'country')
+})
+
+test('normalizes combined charts with left/right axis metadata and semantic series roles', () => {
+  const result = normalizeChartPayload({
+    type: 'combined',
+    dataPoints: [
+      { year: '2022', revenue: 120, profitMargin: 12 },
+      { year: '2023', revenue: 160, profitMargin: 18 },
+    ],
+    yAxisLeft: { label: 'Revenue ($M)', unit: 'M', series: ['revenue'] },
+    yAxisRight: { label: 'Profit margin (%)', unit: '%', series: ['profitMargin'] },
+  })
+  assert.equal(result.type, 'composed')
+  assert.equal(result.xKey, 'year')
+  assert.deepEqual(result.series.map((item) => ({ key: item.key, type: item.type, axis: item.axis })), [
+    { key: 'revenue', type: 'bar', axis: 'left' },
+    { key: 'profitMargin', type: 'line', axis: 'right' },
+  ])
+})
+
+test('normalizes radar rows as dimensions with multiple compared entities', () => {
+  const result = normalizeChartPayload({
+    type: 'radar',
+    data: [
+      { attribute: 'Battery', Nexus: 95, Veloce: 82, Apex: 75 },
+      { attribute: 'Camera', Nexus: 60, Veloce: 90, Apex: 85 },
+      { attribute: 'Display', Nexus: 75, Veloce: 88, Apex: 92 },
+    ],
+  })
+  assert.equal(result.xKey, 'attribute')
+  assert.deepEqual(result.series.map((item) => item.key), ['Nexus', 'Veloce', 'Apex'])
+  assert.equal(result.data[1].Veloce, 90)
+})
+
+test('normalizes a single radar object into dimension/value rows', () => {
+  const result = normalizeChartPayload({ type: 'radar', data: [{ Battery: 95, Camera: 60, Display: 75 }] })
+  assert.deepEqual(result.data, [
+    { label: 'Battery', value: 95 },
+    { label: 'Camera', value: 60 },
+    { label: 'Display', value: 75 },
+  ])
+  assert.equal(result.xKey, 'label')
+})
+
+test('converts sampled multi-signal function data into a line chart', () => {
+  const result = normalizeChartPayload({
+    type: 'function',
+    expression: 'plot(y) where y is piecewise',
+    dataPoints: [
+      { signalName: 'Signal A', points: [{ x: 0, y: 0 }, { x: 1, y: [0.8] }, { x: 2, y: 0 }] },
+      { signalName: 'Signal B', points: [{ x: 0, y: -0.25 }, { x: 1, y: 0.4 }, { x: 2, y: -0.25 }] },
+    ],
+  })
+  assert.equal(result.type, 'line')
+  assert.equal(result.xKey, 'x')
+  assert.deepEqual(result.series.map((item) => item.name), ['Signal A', 'Signal B'])
+  assert.deepEqual(result.data[1], { x: 1, Signal_A: 0.8, Signal_B: 0.4 })
+})
+
+test('keeps time/category semantics data-driven rather than forcing time onto either axis', () => {
+  const timeOnX = normalizeChartPayload({
+    type: 'line',
+    data: [{ timestamp: '2024-01', latency: 12 }, { timestamp: '2024-02', latency: 18 }],
+  })
+  const timeOnY = normalizeChartPayload({
+    type: 'bar',
+    data: [{ service: 'API', responseTime: 120 }, { service: 'Database', responseTime: 80 }],
+  })
+  assert.equal(timeOnX.xKey, 'timestamp')
+  assert.equal(timeOnX.yKey, 'latency')
+  assert.equal(timeOnY.xKey, 'service')
+  assert.equal(timeOnY.yKey, 'responseTime')
+})
+
+test('recognizes logarithmic axis metadata without changing the data orientation', () => {
+  const result = normalizeChartPayload({
+    type: 'line',
+    xAxisType: 'number',
+    yAxisType: 'logarithmic',
+    data: [{ wavelength: 1, intensity: 10 }, { wavelength: 2, intensity: 100 }],
+  })
+  assert.equal(result.xKey, 'wavelength')
+  assert.equal(result.yKey, 'intensity')
+  assert.equal(result.xAxisType, 'number')
+  assert.equal(result.yScale, 'log')
+})
+
+test('recognizes additional harmless chart aliases', () => {
+  assert.equal(normalizeChartPayload({ type: 'combined', data: [{ year: '2024', revenue: 10 }] }).type, 'composed')
+  assert.equal(normalizeChartPayload({ type: 'horizontal-bar', data: [{ state: 'A', value: 2 }] }).layout, 'horizontal')
+})
