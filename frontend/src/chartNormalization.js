@@ -84,6 +84,7 @@ export function normalizeChartPayload(value) {
         : null
 
   if (datasets) {
+    if (datasets.length < 1 || datasets.length > 6 || !datasets.every((item) => isRecord(item) && (Array.isArray(item.data) || Array.isArray(item.values)))) return spec
     const result = transposeDatasets(datasets, labels, xKey)
     spec.data = result.rows
     spec.series = result.series
@@ -112,8 +113,8 @@ export function normalizeChartPayload(value) {
 
   if (!Array.isArray(spec.data) && isRecord(spec.data)) {
     const entries = Object.entries(spec.data)
-    if (entries.length && entries.every(([, item]) => isNumeric(item) || item === null)) {
-      spec.data = entries.map(([label, item]) => ({ [xKey]: label, value: item }))
+    if (entries.length && entries.every(([, item]) => toNumberOrNull(item) !== null || item === null)) {
+      spec.data = entries.map(([label, item]) => ({ [xKey]: label, value: toNumberOrNull(item) }))
       spec.xKey = xKey
       spec.yKey = 'value'
       spec.valueKey = spec.valueKey ?? 'value'
