@@ -317,7 +317,9 @@ function renderBlocks(sourceLines: string[], prefix: string, searchQuery = ''): 
       if (index < sourceLines.length) index += 1
       const code = codeLines.join('\n')
       const language = (fence[2] ?? '').toLowerCase()
-      const inferredGeometry = inferSimpleGeometryFromMermaid(code)\n      if (inferredGeometry) nodes.push(<GeometryBlock code={inferredGeometry} key={prefix + '-geometry-inferred-' + index} />)\n      else if (language === 'mermaid' || language === 'diagram' || isDiagramPayload(code)) nodes.push(<MermaidBlock code={code} key={prefix + '-mermaid-' + index} />)
+      const inferredGeometry = inferSimpleGeometryFromMermaid(code)
+      if (inferredGeometry) nodes.push(<GeometryBlock code={inferredGeometry} key={prefix + '-geometry-inferred-' + index} />)
+      else if (language === 'mermaid' || language === 'diagram' || isDiagramPayload(code)) nodes.push(<MermaidBlock code={code} key={prefix + '-mermaid-' + index} />)
       else if (language === 'chart' || language === 'aeris-chart' || isChartPayload(code)) nodes.push(<ChartBlock code={code} key={prefix + '-chart-' + index} />)
       else if (language === 'json') nodes.push(<StructuredDataBlock code={code} key={prefix + '-json-' + index} />)
       else if (language === 'yaml' || language === 'yml') nodes.push(<StructuredDataBlock code={code} format="yaml" key={prefix + '-yaml-' + index} />)
