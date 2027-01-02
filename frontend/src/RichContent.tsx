@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import katex from 'katex'
 import mermaid from 'mermaid'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
   Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart,
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis,
 } from 'recharts'
@@ -10,17 +10,21 @@ import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
 type ChartRow = Record<string, string | number>
-type ChartSeries = { key: string; name?: string; color?: string }
+type ChartSeries = { key: string; name?: string; color?: string; type?: 'bar' | 'line' | 'area' }
 type FunctionParameter = { key: string; label?: string; min: number; max: number; step?: number; default: number }
 type TimelineTask = { name: string; start: string; end: string; group?: string; color?: string }
 type ChartSpec = {
-  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'radar' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
+  type: 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'radar' | 'composed' | 'venn' | 'function' | 'timeline' | 'calculator' | 'converter'
   title?: string
   data?: ChartRow[]
   xKey?: string
   yKey?: string
   nameKey?: string
   valueKey?: string
+  xAxisLabel?: string
+  yAxisLabel?: string
+  layout?: 'horizontal' | 'vertical'
+  stacked?: boolean
   series?: ChartSeries[]
   sets?: { name: string; count?: number }[]
   overlap?: string
@@ -216,7 +220,12 @@ function normalizeMermaidSource(source: string): string {
   // parser rejects those tags (and some outputs omit the closing >), so turn
   // them into plain separators before parsing. This never changes the source
   // shown to the user or copied from the diagram card.
-  return source.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\u00a0/g, ' ')
+  return source.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\u00a0/g, ' ').replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+}
+
+function normalizeMermaidCompatibility(source: string): string {
+  // Canonicalize the legacy graph alias to reduce parser-version differences.
+  return source.replace(/^(\s*)graph\s+(TB|TD|BT|RL|LR)\b/gim, '$1flowchart $2')
 }
 
 function MermaidRenderer({ code }: { code: string }) {
@@ -267,16 +276,23 @@ function MermaidRenderer({ code }: { code: string }) {
       mermaidConfigured = true
     }
     void (async () => {
-      try {
-        // Parse first with Mermaid's error rendering disabled. Invalid model output
-        // must stay inside this card instead of leaking a parser dump into the page.
-        const valid = await mermaid.parse(diagramSource, { suppressErrors: true })
-        if (!valid) throw new Error('Invalid Mermaid syntax')
-        const result = await mermaid.render('aeris-mermaid-' + generatedId, diagramSource)
-        if (active) setSvg(result.svg)
-      } catch {
-        if (active) setError('This diagram could not be rendered. The source is available below.')
+      const candidates = [...new Set([diagramSource, normalizeMermaidCompatibility(diagramSource)])]
+      let lastError: unknown = null
+      for (let attempt = 0; attempt < candidates.length; attempt += 1) {
+        try {
+          // Parse before rendering; retry once with a conservative syntax fix.
+          const candidate = candidates[attempt]
+          const valid = await mermaid.parse(candidate, { suppressErrors: true })
+          if (!valid) continue
+          const result = await mermaid.render('aeris-mermaid-' + generatedId + '-' + attempt, candidate)
+          if (active) setSvg(result.svg)
+          return
+        } catch (reason) {
+          lastError = reason
+        }
       }
+      if (lastError) console.warn('[Aeris] Mermaid diagram failed to render:', lastError)
+      if (active) setError('This diagram could not be rendered. The source is available below.')
     })()
     return () => { active = false }
   }, [code, generatedId])
@@ -327,7 +343,10 @@ function VennDiagram({ spec }: { spec: ChartSpec }) {
 function isChartSpec(value: unknown): value is ChartSpec {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const spec = value as Record<string, unknown>
-  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'radar', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
+  if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'radar', 'composed', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
+  if (spec.layout !== undefined && !['horizontal', 'vertical'].includes(String(spec.layout))) return false
+  if (spec.stacked !== undefined && typeof spec.stacked !== 'boolean') return false
+  if (['xAxisLabel', 'yAxisLabel'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 100))) return false
   if (spec.title !== undefined && (typeof spec.title !== 'string' || spec.title.length > 160)) return false
   if (spec.overlap !== undefined && (typeof spec.overlap !== 'string' || spec.overlap.length > 300)) return false
   if (spec.note !== undefined && (typeof spec.note !== 'string' || spec.note.length > 500)) return false
@@ -341,6 +360,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
       return typeof series.key === 'string' && series.key.length > 0 && series.key.length <= 80
         && (series.name === undefined || typeof series.name === 'string' && series.name.length <= 80)
         && (series.color === undefined || typeof series.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(series.color))
+        && (series.type === undefined || ['bar', 'line', 'area'].includes(String(series.type)))
     })
   )) return false
   if (spec.type === 'venn') return Array.isArray(spec.sets) && spec.sets.length >= 2 && spec.sets.length <= 3 && spec.sets.every((set) => {
