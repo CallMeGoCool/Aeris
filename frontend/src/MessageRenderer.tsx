@@ -48,7 +48,7 @@ function isDiagramPayload(code: string): boolean {
   if (/^(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(sample)) return true
   // Mermaid supports many diagram families. Detect the directive even when a
   // model forgets to label its fenced block as ```mermaid.
-  return /^(?:flowchart|graph|sequencediagram|classdiagram|statediagram(?:-v2)?|erdiagram|gantt|journey|pie|gitgraph|mindmap|timeline|quadrantchart|requirementdiagram|c4(?:context|container|component|dynamic|deployment)|sankey(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|architecture(?:-beta)?|xychart(?:-beta)?|kanban|radar(?:-beta)?|treemap(?:-beta)?)\b/im.test(sample)
+  return /^(?:flowchart|graph|sequencediagram|zenuml|classdiagram(?:-v2)?|statediagram(?:-v2)?|erdiagram|gantt|journey|pie|gitgraph|mindmap|timeline|quadrantchart|requirementdiagram|c4(?:context|container|component|dynamic|deployment)|sankey(?:-beta)?|block(?:-beta)?|packet(?:-beta)?|architecture(?:-beta)?|xychart(?:-beta)?|kanban|radar(?:-beta)?|treemap(?:-beta)?|ishikawa)\b/im.test(sample)
 }
 function inferLanguage(code: string, language: string) {
   if (language && language !== 'text') return language
