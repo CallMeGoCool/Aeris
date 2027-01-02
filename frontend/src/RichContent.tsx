@@ -220,7 +220,7 @@ export function GeometryBlock({ code }: { code: string }) {
   return <section className="aeris-rich-card aeris-geometry-card" aria-label={parsed.title ?? 'Geometry diagram'}>
     <div className="aeris-diagram-actions"><span>Diagram</span><button type="button" onClick={() => void copyGeometrySource()} title="Copy diagram source">{copied ? 'Copied' : 'Copy'}</button></div>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
-    <div className="aeris-geometry-canvas"><svg viewBox={\`0 0 \${width} \${height}\`} role="img" aria-label={parsed.title ?? 'Geometry diagram'}>
+    <div className="aeris-geometry-canvas"><svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={parsed.title ?? 'Geometry diagram'}>
       {parsed.shapes.map((shape, index) => {
         const color = safeGeometryColor(shape.color)
         const label = shape.label
