@@ -626,7 +626,7 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
     return rows
   }, [compiled, spec.xMin, spec.xMax, spec.samples, values])
   const quadraticAnnotations = useMemo(() => {
-    if (!compiled.fn || !/(?:\\^|\\*\\*)\\s*2|²/.test(spec.expression ?? '')) return { roots: [] as Array<{ x: number; y: number }>, vertex: null as { x: number; y: number } | null }
+    if (!compiled.fn || !/(?:\^|\*\*)\s*2|²/.test(spec.expression ?? '')) return { roots: [] as Array<{ x: number; y: number }>, vertex: null as { x: number; y: number } | null }
     const finite = data.filter((point) => Number.isFinite(point.y))
     const roots: Array<{ x: number; y: number }> = []
     for (let index = 1; index < finite.length && roots.length < 2; index += 1) {
