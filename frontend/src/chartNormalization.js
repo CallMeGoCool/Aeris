@@ -117,8 +117,33 @@ function stripJsonComments(source) {
  */
 export function repairChartJson(source) {
   let text = stripJsonComments(String(source ?? ''))
-    .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
-    .replace(/,\s*([}\]])/g, '$1')
+  // Close a missing brace on a clearly delimited, one-line category/date row.
+  const lines = text.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (!/^\s*\{\s*["'](?:year|date|label|name|state|category)["']\s*:/.test(line)) continue
+    const next = lines.slice(index + 1).find((item) => item.trim())
+    if (!next || !/^\s*(?:\{|\])/.test(next)) continue
+    let depth = 0
+    let inString = false
+    let escaped = false
+    for (const character of line) {
+      if (inString) {
+        if (escaped) escaped = false
+        else if (character === '\\\\') escaped = true
+        else if (character === '"') inString = false
+      } else if (character === '"') inString = true
+      else if (character === '{') depth += 1
+      else if (character === '}') depth -= 1
+    }
+    if (depth > 0) {
+      const comma = /,\\s*$/.test(line)
+      lines[index] = (comma ? line.replace(/,\\s*$/, '') : line) + '}'.repeat(Math.min(depth, 3)) + (comma ? ',' : '')
+    }
+  }
+  text = lines.join('\\n')
+    .replace(/(:\\s*-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"(?=\\s*[,}\\]])/g, '$1')
+    .replace(/,\\s*([}\\]])/g, '$1')
 
   const stack = []
   let inString = false
@@ -351,7 +376,8 @@ export function normalizeChartPayload(value) {
         const rightHint = [right.key, right.dataKey, ...(Array.isArray(right.series) ? right.series : [])].some((key) => typeof key === 'string' && (key === item.key || semanticKey(key) === name))
           || /margin|percentage|percent|rate|ratio|growth/.test(name)
         const leftHint = [left.key, left.dataKey, ...(Array.isArray(left.series) ? left.series : [])].some((key) => typeof key === 'string' && (key === item.key || semanticKey(key) === name))
-        return { ...item, axis: rightHint ? 'right' : leftHint ? 'left' : item.axis }
+        const seriesType = item.type ?? (/margin|percent|percentage|rate|ratio|growth/.test(name) ? 'line' : 'bar')
+        return { ...item, type: seriesType, axis: rightHint ? 'right' : leftHint ? 'left' : item.axis ?? 'left' }
       })
     }
   }
