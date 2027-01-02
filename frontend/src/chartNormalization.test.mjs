@@ -285,3 +285,14 @@ test('maps numeric x/y line coordinates onto their actual axes', () => {
   assert.equal(result.xAxisType, 'number')
   assert.equal(result.series[0].key, 'y')
 })
+
+
+test('infers pie/donut label and value fields from arbitrary category rows', () => {
+  const result = normalizeChartPayload({
+    type: 'pie',
+    dataPoints: [{ country: 'India', population: '1400' }, { country: 'China', population: '1410' }],
+  })
+  assert.equal(result.nameKey, 'country')
+  assert.equal(result.valueKey, 'population')
+  assert.equal(result.data[0].population, 1400)
+})
