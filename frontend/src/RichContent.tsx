@@ -415,8 +415,21 @@ function formatTimelinePosition(value: number, reference: string): string {
 function normalizeChartSpec(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const spec = value as Record<string, unknown>
-  if (spec.type !== 'timeline') return value
-  const rawTasks = Array.isArray(spec.tasks) ? spec.tasks : Array.isArray(spec.events) ? spec.events : []
+  const rawType = typeof spec.type === 'string' ? spec.type.toLowerCase().replace(/[\\s-]+/g, '_') : ''
+  const aliases: Record<string, { type: string; stacked?: boolean; layout?: 'horizontal' | 'vertical' }> = {
+    column: { type: 'bar' }, column_chart: { type: 'bar' }, histogram: { type: 'bar' },
+    horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' },
+    stacked_bar: { type: 'bar', stacked: true }, stacked_column: { type: 'bar', stacked: true },
+    grouped_bar: { type: 'bar' }, doughnut: { type: 'donut' }, spline: { type: 'line' }, scatterplot: { type: 'scatter' },
+    stacked_area: { type: 'area', stacked: true }, combo: { type: 'composed' }, combination: { type: 'composed' }, mixed: { type: 'composed' },
+  }
+  const alias = aliases[rawType]
+  const normalizedSpec = alias
+    ? { ...spec, type: alias.type, ...(alias.stacked ? { stacked: true } : {}), ...(alias.layout ? { layout: alias.layout } : {}) }
+    : spec
+  if (normalizedSpec.type !== 'timeline') return normalizedSpec
+  const timelineSpec = normalizedSpec as Record<string, unknown>
+  const rawTasks = Array.isArray(timelineSpec.tasks) ? timelineSpec.tasks : Array.isArray(timelineSpec.events) ? timelineSpec.events : []
   const tasks = rawTasks.map((raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
     const task = raw as Record<string, unknown>
@@ -438,7 +451,7 @@ function normalizeChartSpec(value: unknown): unknown {
       end,
     }
   })
-  return { ...spec, tasks }
+  return { ...timelineSpec, tasks }
 }
 function TimelineBlock({ spec }: { spec: ChartSpec }) {
   const tasks = spec.tasks ?? []
@@ -673,14 +686,33 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
   </section>
 }
 
+function parseChartJson(code: string): unknown {
+  if (code.length > 30000) return null
+  const candidates = [code]
+  // Repair only unambiguous formatting slips often found in generated JSON.
+  // This deliberately avoids eval and broad JavaScript-to-JSON conversion.
+  const repaired = code
+    .replace(/(:\\s*-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"(?=\\s*[,}\\]])/g, '$1')
+    .replace(/,\\s*([}\\]])/g, '$1')
+  if (repaired !== code) candidates.push(repaired)
+  for (const candidate of candidates) {
+    try { return JSON.parse(candidate) as unknown } catch { /* try next safe candidate */ }
+  }
+  return null
+}
+
+export function looksLikeChartPayload(code: string): boolean {
+  if (code.length > 30000) return false
+  const value = parseChartJson(code)
+  if (value && typeof value === 'object' && !Array.isArray(value) && isChartSpec(normalizeChartSpec(value))) return true
+  return /[\\{,]\\s*["']?type["']?\\s*:\\s*["'](?:bar|line|area|pie|donut|doughnut|scatter|scatterplot|radar|composed|combo|venn|function|timeline|calculator|converter|column|histogram|horizontal[_ -]?bar|stacked[_ -]?(?:bar|area))\\b/i.test(code)
+}
+
 export function ChartBlock({ code }: { code: string }) {
   const parsed = useMemo(() => {
-    if (code.length > 30000) return null
-    try {
-      const value: unknown = JSON.parse(code)
-      const normalized = normalizeChartSpec(value)
-      return isChartSpec(normalized) ? normalized : null
-    } catch { return null }
+    const value = parseChartJson(code)
+    const normalized = normalizeChartSpec(value)
+    return isChartSpec(normalized) ? normalized : null
   }, [code])
   if (!parsed) return <section className="aeris-rich-card">
     <div className="aeris-rich-error">Chart data is invalid. Showing the original source instead.</div>
