@@ -101,7 +101,7 @@ function canonicalizeFields(record, aliases) {
 }
 function canonicalizeChartSpec(source) {
   const spec = canonicalizeFields(source, {
-    type: 'type', charttype: 'chartType', title: 'title', data: 'data', labels: 'labels', values: 'values', datasets: 'datasets', series: 'series', datapoints: 'dataPoints', dataseries: 'dataSeries',
+    type: 'type', kind: 'kind', charttype: 'chartType', title: 'title', data: 'data', labels: 'labels', values: 'values', datasets: 'datasets', series: 'series', axes: 'axes', legend: 'legend', datapoints: 'dataPoints', dataseries: 'dataSeries',
     xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
     xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey',
     valuekey: 'valueKey', yaxisleft: 'yAxisLeft', yaxisright: 'yAxisRight',
