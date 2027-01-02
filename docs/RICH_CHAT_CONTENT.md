@@ -109,7 +109,10 @@ Unit converter categories: length, area, mass, time, speed, volume,
 temperature, energy, power, pressure, frequency, angle and data.
 
 Function plots and calculators use a small arithmetic expression parser; they
-do not use `eval`, `Function`, or execute model-supplied JavaScript.
+do not use `eval`, `Function`, or execute model-supplied JavaScript. Function
+plots accept common notation such as `y = x² - 4x + 3`, implicit multiplication
+(`4x`, `2(x+1)`), and standard operators; unsupported syntax is rejected safely.
+The parser has dedicated regression tests included in `npm run test:charts`.
 Parameters are bounded and calculations happen locally in the browser.
 
 Timeline blocks accept both `tasks` and common model-generated `events` fields;
