@@ -100,6 +100,12 @@ function canonicalizeChartSpec(source) {
     xaxislabels: 'xAxisLabels', xvalues: 'xValues', yvalues: 'yValues',
   })
   if (isRecord(spec.data)) spec.data = canonicalizeFields(spec.data, { labels: 'labels', datasets: 'datasets' })
+  for (const axisName of ['xAxis', 'yAxis', 'yAxisLeft', 'yAxisRight']) {
+    if (isRecord(spec[axisName])) spec[axisName] = canonicalizeFields(spec[axisName], {
+      label: 'label', title: 'title', name: 'name', type: 'type', scale: 'scale',
+      min: 'min', max: 'max', unit: 'unit', key: 'key', dataKey: 'dataKey', series: 'series',
+    })
+  }
   if (Array.isArray(spec.series)) spec.series = spec.series.map((item) => canonicalizeFields(item, {
     datakey: 'key', axisindex: 'axisIndex', yaxisid: 'yAxisId', label: 'label', type: 'type', name: 'name', color: 'color',
   }))
