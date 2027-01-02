@@ -483,7 +483,10 @@ function normalizeChartRows(spec, rows, labels, xKey) {
 
 export function normalizeChartPayload(value) {
   if (!isRecord(value)) return value
-  const spec = { ...value }
+  const spec = canonicalizeChartSpec(value)
+  // A specific combined-chart declaration wins over a generic fallback type.
+  const declaredChartType = String(spec.chartType ?? '').toLowerCase().replace(/[\s-]+/g, '_')
+  if (['combined', 'combo', 'combination', 'mixed'].includes(declaredChartType)) spec.type = declaredChartType
   if (spec.type === undefined && (spec.chartType !== undefined || spec.kind !== undefined)) spec.type = spec.chartType ?? spec.kind
   const rawType = String(spec.type ?? spec.chartType ?? spec.kind ?? '').toLowerCase().replace(/[\s-]+/g, '_')
   if (!CHART_TYPES.has(rawType)) return spec
