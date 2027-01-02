@@ -2,7 +2,8 @@ const CHART_TYPES = new Set([
   'bar', 'column', 'column_chart', 'histogram', 'horizontal_bar', 'horizontal_bars',
   'line', 'spline', 'area', 'stacked_area', 'stackedarea', 'pie', 'donut', 'doughnut',
   'scatter', 'scatterplot', 'bubble', 'radar', 'composed', 'combo', 'combination', 'mixed',
-  'venn', 'function', 'timeline', 'calculator', 'converter',
+  'venn', 'function', 'timeline', 'calculator', 'converter', 'grouped_bar', 'groupedbar',
+  'stacked_bar', 'stackedbar', 'stacked_column',
 ])
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -53,6 +54,39 @@ function transposeDatasets(datasets, labels, xKey) {
   }
 }
 
+
+/**
+ * Repair a narrow, common chart-JSON slip: one-line year/category rows whose
+ * outer object brace is missing. Only closes an object at a clear row/array
+ * boundary; it does not attempt to parse JavaScript or guess arbitrary syntax.
+ */
+export function repairChartJson(source) {
+  const lines = String(source ?? '').split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]
+    if (!/^\s*\{\s*["'](?:year|date|label|name)["']\s*:/.test(line)) continue
+    const next = lines.slice(index + 1).find((item) => item.trim())
+    if (!next || !/^\s*(?:\{|\])/.test(next)) continue
+    let depth = 0
+    let inString = false
+    let escaped = false
+    for (const character of line) {
+      if (inString) {
+        if (escaped) escaped = false
+        else if (character === '\\') escaped = true
+        else if (character === '"') inString = false
+      } else if (character === '"') inString = true
+      else if (character === '{') depth += 1
+      else if (character === '}') depth -= 1
+    }
+    if (depth <= 0) continue
+    const trailingComma = /,\s*$/.test(line)
+    const withoutComma = trailingComma ? line.replace(/,\s*$/, '') : line
+    lines[index] = withoutComma + '}'.repeat(Math.min(depth, 3)) + (trailingComma ? ',' : '')
+  }
+  return lines.join('\n')
+}
+
 /**
  * Accept common chart payload conventions and convert them into Aeris' row-based
  * representation. This function is intentionally data-only: it never evaluates
@@ -68,7 +102,7 @@ export function normalizeChartPayload(value) {
   if (spec.title === undefined && typeof spec.name === 'string') spec.title = spec.name
   if (spec.xAxisLabel === undefined) spec.xAxisLabel = spec.xLabel ?? spec.x_axis_label
   if (spec.yAxisLabel === undefined) spec.yAxisLabel = spec.yLabel ?? spec.y_axis_label
-  if (spec.stacked === undefined && (spec.stacking === true || spec.stack === true)) spec.stacked = true
+  if (spec.stacked === undefined && (spec.stacking === true || spec.stack === true || /stacked/i.test(String(spec.title ?? '')) || /stacked/.test(rawType))) spec.stacked = true
   if (spec.layout === undefined && /horizontal/.test(rawType)) spec.layout = 'horizontal'
 
   const nested = isRecord(spec.data) ? spec.data : null
@@ -79,10 +113,13 @@ export function normalizeChartPayload(value) {
           : Array.isArray(nested?.labels) ? nested.labels : null
   const xKey = cleanKey(spec.xKey ?? spec.x_key ?? 'label', 'label')
 
+  const dataAsSeries = Array.isArray(spec.data) && spec.data.length > 0 && spec.data.length <= 6
+    && spec.data.every((item) => isRecord(item) && (Array.isArray(item.values) || Array.isArray(item.data))
+      && (typeof item.name === 'string' || typeof item.label === 'string' || typeof item.key === 'string'))
   const datasets = Array.isArray(spec.datasets) ? spec.datasets
     : Array.isArray(nested?.datasets) ? nested.datasets
       : Array.isArray(spec.series) && spec.series.some((item) => isRecord(item) && (Array.isArray(item.data) || Array.isArray(item.values))) ? spec.series
-        : null
+        : dataAsSeries ? spec.data : null
 
   if (datasets) {
     if (datasets.length < 1 || datasets.length > 6 || !datasets.every((item) => isRecord(item) && (Array.isArray(item.data) || Array.isArray(item.values)))) return spec
@@ -93,6 +130,13 @@ export function normalizeChartPayload(value) {
     if (spec.type === undefined) spec.type = spec.chartType ?? spec.kind
     delete spec.datasets
     return spec
+  }
+
+  if (!Array.isArray(spec.data) && Array.isArray(spec.dataPoints)) {
+    spec.data = spec.dataPoints
+    spec.xKey = spec.xKey ?? 'x'
+    spec.yKey = spec.yKey ?? 'y'
+    delete spec.dataPoints
   }
 
   const rawRows = Array.isArray(spec.data) ? spec.data
@@ -133,19 +177,34 @@ export function normalizeChartPayload(value) {
   }
 
   if (Array.isArray(spec.data) && spec.data.length && isRecord(spec.data[0])) {
-    const rows = spec.data
+    const nestedColors = {}
+    const rows = spec.data.map((sourceRow) => {
+      if (!isRecord(sourceRow)) return sourceRow
+      const row = { ...sourceRow }
+      for (const [key, item] of Object.entries(row)) {
+        if (isRecord(item) && isNumericLike(item.value)) {
+          row[key] = toChartValue(item.value)
+          if (typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color)) nestedColors[key] = item.color
+        }
+      }
+      return row
+    })
+    spec.data = rows
     const first = rows[0]
     const keys = Object.keys(first)
     const inferredX = spec.xKey ?? spec.x_key ?? ['label', 'name', 'category', 'date', 'year', 'x'].find((key) => keys.includes(key))
       ?? keys.find((key) => typeof first[key] === 'string')
-    const inferredY = spec.yKey ?? spec.y_key ?? spec.valueKey ?? ['value', 'count', 'amount', 'total', 'population', 'y'].find((key) => keys.includes(key) && rows.some((row) => isRecord(row) && isNumeric(row[key])))
-      ?? keys.find((key) => key !== inferredX && rows.some((row) => isRecord(row) && isNumeric(row[key])))
+    const numericKeys = keys.filter((key) => key !== inferredX && rows.some((row) => isRecord(row) && isNumeric(row[key])))
+    const inferredY = spec.yKey ?? spec.y_key ?? spec.valueKey ?? ['value', 'count', 'amount', 'total', 'population', 'y'].find((key) => numericKeys.includes(key))
+      ?? numericKeys[0]
     if (inferredX) spec.xKey = inferredX
     if (inferredY) {
       spec.yKey = inferredY
       spec.valueKey = spec.valueKey ?? inferredY
       spec.nameKey = spec.nameKey ?? inferredX
-      if (!Array.isArray(spec.series) || !spec.series.length) spec.series = [{ key: inferredY, name: inferredY }]
+      if (!Array.isArray(spec.series) || !spec.series.length) {
+        spec.series = numericKeys.map((key) => ({ key, name: key, ...(nestedColors[key] ? { color: nestedColors[key] } : {}) }))
+      }
     }
     if (spec.type === undefined) spec.type = spec.chartType ?? spec.kind
   }
