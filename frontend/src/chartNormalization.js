@@ -17,7 +17,7 @@ const toChartValue = (value) => {
   return value
 }
 const cleanKey = (value, fallback) => {
-  const key = String(value ?? fallback).trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^\d/, '_$&').slice(0, 60)
+  const key = String(value ?? fallback).trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^\d/, '_.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^\d/, '_$&').slice(0, 60)').replace(/^_+|_+$/g, '').slice(0, 60)
   return key || fallback
 }
 const uniqueKey = (candidate, used, fallback) => {
