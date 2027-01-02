@@ -296,3 +296,33 @@ test('infers pie/donut label and value fields from arbitrary category rows', () 
   assert.equal(result.valueKey, 'population')
   assert.equal(result.data[0].population, 1400)
 })
+
+
+test('uses axis labels to map numeric independent and dependent variables', () => {
+  const result = normalizeChartPayload({
+    type: 'line',
+    xAxisLabel: 'Wavelength (nm)',
+    yAxisLabel: 'Intensity',
+    data: [{ wavelength: 400, intensity: 12 }, { wavelength: 500, intensity: 18 }],
+  })
+  assert.equal(result.xKey, 'wavelength')
+  assert.equal(result.yKey, 'intensity')
+  assert.equal(result.xAxisType, 'number')
+})
+
+test('accepts object axis metadata and series dataKey aliases', () => {
+  const result = normalizeChartPayload({
+    type: 'composed',
+    xAxis: { label: 'Quarter', type: 'category' },
+    yAxisLeft: { title: 'Revenue', unit: '$M', series: ['revenue'] },
+    yAxisRight: 'Margin (%)',
+    data: [{ quarter: 'Q1', revenue: 20, margin: 12 }, { quarter: 'Q2', revenue: 25, margin: 15 }],
+    series: [{ name: 'Revenue', dataKey: 'revenue', type: 'bar' }, { name: 'Margin', dataKey: 'margin', type: 'line', yAxisId: 'right' }],
+  })
+  assert.equal(result.xAxisLabel, 'Quarter')
+  assert.equal(result.yAxisRight.label, 'Margin (%)')
+  assert.deepEqual(result.series.map((item) => ({ key: item.key, axis: item.axis })), [
+    { key: 'revenue', axis: 'left' },
+    { key: 'margin', axis: 'right' },
+  ])
+})
