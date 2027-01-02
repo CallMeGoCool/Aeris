@@ -80,15 +80,6 @@ function transposeDatasets(datasets, labels, xKey) {
 }
 
 
-const TOP_LEVEL_ALIASES = {
-  charttype: 'chartType', kind: 'kind', type: 'type', data: 'data', datapoints: 'dataPoints',
-  dataseries: 'dataSeries', datasets: 'datasets', series: 'series', categories: 'categories',
-  labels: 'labels', values: 'values', xvalues: 'xValues', yvalues: 'yValues',
-  xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
-  xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey', valuekey: 'valueKey',
-  yaxisl eft: 'yAxisLeft', yaxisright: 'yAxisRight', axes: 'axes', legend: 'legend',
-  title: 'title', unit: 'unit', orientation: 'orientation', layout: 'layout',
-}
 function canonicalizeFields(record, aliases) {
   if (!isRecord(record)) return record
   const result = { ...record }
@@ -108,11 +99,15 @@ function canonicalizeChartSpec(source) {
     xaxisleft: 'xAxisLeft', xaxisright: 'xAxisRight', yaxislabels: 'yAxisLabels',
     xaxislabels: 'xAxisLabels', xvalues: 'xValues', yvalues: 'yValues',
   })
-  if (isRecord(spec.data) && (Array.isArray(spec.data.labels) || Array.isArray(spec.data.datasets))) {
-    spec.data = canonicalizeFields(spec.data, { labels: 'labels', datasets: 'datasets' })
-  }
+  if (isRecord(spec.data)) spec.data = canonicalizeFields(spec.data, { labels: 'labels', datasets: 'datasets' })
   if (Array.isArray(spec.series)) spec.series = spec.series.map((item) => canonicalizeFields(item, {
-    datakey: 'key', axisindex: 'axisIndex', yaxisid: 'yAxisId', label: 'label',
+    datakey: 'key', axisindex: 'axisIndex', yaxisid: 'yAxisId', label: 'label', type: 'type', name: 'name', color: 'color',
+  }))
+  if (Array.isArray(spec.axes)) spec.axes = spec.axes.map((item) => canonicalizeFields(item, {
+    type: 'type', orientation: 'orientation', position: 'position', label: 'label', title: 'title', unit: 'unit', min: 'min', max: 'max',
+  }))
+  if (Array.isArray(spec.legend)) spec.legend = spec.legend.map((item) => canonicalizeFields(item, {
+    name: 'name', label: 'label', title: 'title', text: 'text', color: 'color',
   }))
   if (Array.isArray(spec.dataSeries)) spec.dataSeries = spec.dataSeries.map((item) => canonicalizeFields(item, {
     datapoints: 'dataPoints', signalname: 'signalName', label: 'label', name: 'name',
