@@ -810,7 +810,7 @@ export function ChartBlock({ code }: { code: string }) {
               <Tooltip contentStyle={chartStyle} labelFormatter={(label, payload) => payload?.[0]?.payload?.[parsed.nameKey ?? 'label'] ?? label} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} />
               {parsed.type === 'bubble' && parsed.series?.length === data.length
                 ? parsed.series.map((item, index) => <Scatter key={item.key} name={item.name ?? item.key} data={[data[index]]} fill={item.color ?? COLORS[index % COLORS.length]} />)
-                : <Scatter name={defaultSeriesLabel} data={data} nameKey={parsed.nameKey ?? 'label'} fill={COLORS[0]} />}
+                : <Scatter name={defaultSeriesLabel} data={data} fill={COLORS[0]} />}
               {parsed.type === 'bubble' && parsed.series?.length === data.length && <Legend />}
             </ScatterChart>
           : parsed.type === 'radar'
