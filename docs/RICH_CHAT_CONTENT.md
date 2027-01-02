@@ -75,11 +75,14 @@ Use a fenced code block labelled `chart` containing JSON, not HTML or JavaScript
 Supported data-chart types:
 - `bar`, `line`, `area`, `composed` (mixed bar / line / area series)
 - `pie`, `donut`
-- `scatter`, `radar`
+- `scatter`, `bubble`, `radar`
 - `venn` (two or three sets, including subset relationships)
-- Common aliases such as `column`, `histogram`, `horizontal_bar`, `stacked_bar`, `stacked_area`, `doughnut` and `spline` are normalized to supported renderers.
-- Bar charts support horizontal orientation and stacked series; area charts support stacked series.
-- Minor unambiguous JSON formatting slips (such as an extra quote after a numeric value or trailing commas) are repaired before chart parsing. Arbitrary JavaScript is never evaluated.
+- Common aliases such as `column`, `histogram`, `horizontal_bar`, `stacked_bar`, `stacked_area`, `doughnut`, `spline`, `scatterplot` and `bubble_chart` are normalized to supported renderers.
+- Chart payloads can use row objects (`data: [{label, value}]`), parallel `labels` + `data` / `values` arrays, `categories` + `values`, `x` + `y` coordinate arrays, category-to-value objects, or Chart.js-style `labels` + `datasets`. Dataset arrays are transposed into shared rows without dropping categories; uneven series are padded with null values.
+- Row-oriented inputs infer common category and numeric fields (for example `year` + `population`) when explicit `xKey` / `yKey` fields are absent.
+- Bar charts support horizontal orientation and grouped or stacked series; area charts support stacked series. Bubble charts use `x`, `y` and optional `z` (or `sizeKey`) values.
+- Axis labels are supported through `xAxisLabel` and `yAxisLabel`.
+- Minor unambiguous JSON formatting slips (such as an extra quote after a numeric value or trailing commas) are repaired before chart parsing. Arbitrary JavaScript is never evaluated. The pure chart normaliser has a dependency-free Node regression suite (`npm run test:charts`) covering the common payload conventions above.
 
 Additional interactive chart blocks:
 
