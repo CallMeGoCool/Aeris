@@ -750,17 +750,32 @@ export function ChartBlock({ code }: { code: string }) {
                 <PolarAngleAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><PolarRadiusAxis stroke="var(--aeris-chart-axis, #9296aa)" />
                 {series.map((item, index) => <Radar key={item.key} name={item.name ?? item.key} dataKey={item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.22} />)}
                 <Tooltip contentStyle={chartStyle} /><Legend /></RadarChart>
-            : parsed.type === 'bar'
-              ? <BarChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
+            : parsed.type === 'composed'
+              ? <ComposedChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
                   <Tooltip contentStyle={chartStyle} /><Legend />
-                  {series.map((item, index) => <Bar key={item.key} dataKey={item.key} name={item.name ?? item.key} fill={item.color ?? COLORS[index % COLORS.length]} radius={[4, 4, 0, 0]} />)}
-                </BarChart>
+                  {series.map((item, index) => {
+                    const color = item.color ?? COLORS[index % COLORS.length]
+                    const name = item.name ?? item.key
+                    if (item.type === 'bar') return <Bar key={item.key} dataKey={item.key} name={name} fill={color} radius={[4, 4, 0, 0]} />
+                    if (item.type === 'area') return <Area key={item.key} type="monotone" dataKey={item.key} name={name} stroke={color} fill={color} fillOpacity={0.18} />
+                    return <Line key={item.key} type="monotone" dataKey={item.key} name={name} stroke={color} strokeWidth={2.5} dot={{ r: 3 }} />
+                  })}
+                </ComposedChart>
+              : parsed.type === 'bar'
+                ? <BarChart data={data} layout={parsed.layout === 'horizontal' ? 'vertical' : 'horizontal'} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
+                    {parsed.layout === 'horizontal'
+                      ? <><XAxis type="number" stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis type="category" dataKey={xKey} width={100} stroke="var(--aeris-chart-axis, #9296aa)" /></>
+                      : <><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" /></>}
+                    <Tooltip contentStyle={chartStyle} /><Legend />
+                    {series.map((item, index) => <Bar key={item.key} dataKey={item.key} name={item.name ?? item.key} fill={item.color ?? COLORS[index % COLORS.length]} stackId={parsed.stacked ? 'stack' : undefined} radius={parsed.stacked ? undefined : [4, 4, 0, 0]} />)}
+                  </BarChart>
               : parsed.type === 'area'
                 ? <AreaChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
                     <Tooltip contentStyle={chartStyle} /><Legend />
-                    {series.map((item, index) => <Area key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.2} />)}
+                    {series.map((item, index) => <Area key={item.key} type="monotone" dataKey={item.key} name={item.name ?? item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.2} stackId={parsed.stacked ? 'stack' : undefined} />)}
                   </AreaChart>
                 : <LineChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" /><XAxis dataKey={xKey} stroke="var(--aeris-chart-axis, #9296aa)" /><YAxis stroke="var(--aeris-chart-axis, #9296aa)" />
