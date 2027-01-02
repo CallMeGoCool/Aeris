@@ -394,3 +394,10 @@ test('adapts dataSeries x/y points and maps axisIndex to independent axes', () =
   assert.deepEqual(result.series.map((item) => item.axis), ['left', 'right'])
   assert.equal(result.yAxisRight.max, 6800)
 })
+
+
+test('repairs a missing comma before a following geometry-style object property', () => {
+  const source = '{\n  "shapes": [],\n  "dimensionLabels": []\n  "annotations": []\n}'
+  const parsed = JSON.parse(repairChartJson(source))
+  assert.deepEqual(parsed.annotations, [])
+})
