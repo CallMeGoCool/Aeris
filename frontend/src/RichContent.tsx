@@ -415,7 +415,7 @@ function formatTimelinePosition(value: number, reference: string): string {
 function normalizeChartSpec(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value
   const spec = value as Record<string, unknown>
-  const rawType = typeof spec.type === 'string' ? spec.type.toLowerCase().replace(/[\\s-]+/g, '_') : ''
+  const rawType = typeof spec.type === 'string' ? spec.type.toLowerCase().replace(/[\s-]+/g, '_') : ''
   const aliases: Record<string, { type: string; stacked?: boolean; layout?: 'horizontal' | 'vertical' }> = {
     column: { type: 'bar' }, column_chart: { type: 'bar' }, histogram: { type: 'bar' },
     horizontal_bar: { type: 'bar', layout: 'horizontal' }, horizontal_bars: { type: 'bar', layout: 'horizontal' },
@@ -692,8 +692,8 @@ function parseChartJson(code: string): unknown {
   // Repair only unambiguous formatting slips often found in generated JSON.
   // This deliberately avoids eval and broad JavaScript-to-JSON conversion.
   const repaired = code
-    .replace(/(:\\s*-?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?)"(?=\\s*[,}\\]])/g, '$1')
-    .replace(/,\\s*([}\\]])/g, '$1')
+    .replace(/(:\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)"(?=\s*[,}\]])/g, '$1')
+    .replace(/,\s*([}\]])/g, '$1')
   if (repaired !== code) candidates.push(repaired)
   for (const candidate of candidates) {
     try { return JSON.parse(candidate) as unknown } catch { /* try next safe candidate */ }
@@ -705,7 +705,7 @@ export function looksLikeChartPayload(code: string): boolean {
   if (code.length > 30000) return false
   const value = parseChartJson(code)
   if (value && typeof value === 'object' && !Array.isArray(value) && isChartSpec(normalizeChartSpec(value))) return true
-  return /[\\{,]\\s*["']?type["']?\\s*:\\s*["'](?:bar|line|area|pie|donut|doughnut|scatter|scatterplot|radar|composed|combo|venn|function|timeline|calculator|converter|column|histogram|horizontal[_ -]?bar|stacked[_ -]?(?:bar|area))\\b/i.test(code)
+  return /[\{,]\s*["']?type["']?\s*:\s*["'](?:bar|line|area|pie|donut|doughnut|scatter|scatterplot|radar|composed|combo|venn|function|timeline|calculator|converter|column|histogram|horizontal[_ -]?bar|stacked[_ -]?(?:bar|area))\b/i.test(code)
 }
 
 export function ChartBlock({ code }: { code: string }) {
