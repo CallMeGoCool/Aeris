@@ -49,7 +49,7 @@ function isChartPayload(code: string): boolean {
   } catch { return false }
 }
 function isLegacyVennPayload(code: string): boolean {
-  return /^\\s*vennDiagram\\b/i.test(code)
+  return /^\s*vennDiagram\b/i.test(code)
 }
 function inferLanguage(code: string, language: string) {
   if (language && language !== 'text') return language
