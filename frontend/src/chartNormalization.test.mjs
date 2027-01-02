@@ -390,7 +390,7 @@ test('adapts dataSeries x/y points and maps axisIndex to independent axes', () =
     ],
   })
   assert.equal(result.type, 'composed')
-  assert.deepEqual(result.data, [{ label: 'Jan', Revenue___Lakhs: 12, Customer_Count: 1200 }, { label: 'Feb', Revenue___Lakhs: 15, Customer_Count: 1500 }])
+  assert.deepEqual(result.data, [{ label: 'Jan', Revenue_Lakhs: 12, Customer_Count: 1200 }, { label: 'Feb', Revenue_Lakhs: 15, Customer_Count: 1500 }])
   assert.deepEqual(result.series.map((item) => item.axis), ['left', 'right'])
   assert.equal(result.yAxisRight.max, 6800)
 })
