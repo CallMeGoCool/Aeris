@@ -12,7 +12,12 @@ export function normalizeNumericExpression(input) {
   source = source.replace(/\s+(?:where|with)\s+(?:x|the variable|for x)\b[\s\S]*$/i, '').trim()
   // Insert explicit multiplication for common mathematical shorthand (4x, 2(x+1), (x+1)(x-1)).
   source = source
-    .replace(/(\d|\))\s*(?=[A-Za-z_(])/g, '$1*')
+    .replace(/(\d|\))\s*(?=[A-Za-z_(])/g, (match, previous, offset, whole) => {
+      const next = whole.slice(offset + match.length).match(/^[A-Za-z_]/)?.[0]
+      const rest = whole.slice(offset + match.length)
+      if ((next === 'e' || next === 'E') && /^[eE][+-]?\d/.test(rest)) return match
+      return previous + '*'
+    })
     .replace(/\b([A-Za-z_]\w*)\s*(?=\()/g, (match, name) => /^(?:sin|cos|tan|sqrt|abs|ln|log|exp|floor|ceil)$/i.test(name) ? name + '(' : name + '*(')
     .replace(/\)\s*(?=[A-Za-z_])/g, ')*')
   return source
