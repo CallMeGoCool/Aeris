@@ -173,8 +173,9 @@ function parseLegacyVennDiagram(code: string): string | null {
 }
 
 function parseLegacyCladogram(code: string): string | null {
-  // Accept the compact tree DSL sometimes emitted by models. It is not
-  // Mermaid syntax, so translate its indented parent/child structure first.
+  // Accept both the compact indented tree syntax and the expanded
+  // startlink/link/branch/node/label dialect sometimes emitted by models.
+  // Neither is Mermaid syntax, so translate the hierarchy before rendering.
   if (!/^\s*(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(code)) return null
   const lines = code.split(/\r?\n/)
   const edges: Array<[string, string]> = []
@@ -185,13 +186,22 @@ function parseLegacyCladogram(code: string): string | null {
     if (!rawLine.trim()) continue
     const trimmed = rawLine.trim()
     if (/^(?:cladogram|phylogenetic[_ -]?(?:tree|diagram)|phylogeny)\b/i.test(trimmed) || /^direction\s+/i.test(trimmed) || /^style\s+/i.test(trimmed)) continue
-    const match = trimmed.match(/^([A-Za-z][\w-]*)\s*\[(.*?)\](?:::([A-Za-z][\w-]*))?\s*$/)
-    if (!match) continue
-    const [, rawId, rawLabel, rawClass] = match
+
+    // Expanded dialect: "startlink root_id [\"Root label\"]".
+    const expandedRoot = trimmed.match(/^startlink\s+([A-Za-z][\w-]*)\s+\["((?:\\\\.|[^"\\\\])*)"\]\s*$/i)
+    // Expanded child dialect: 'link1 "Label"', 'branch1 "Label"', etc.
+    const expandedChild = trimmed.match(/^([A-Za-z][\w-]*)\s+"((?:\\\\.|[^"\\\\])*)"\s*$/)
+    // Compact dialect: 'root_id ["Label"]' (optionally with a Mermaid class).
+    const compact = trimmed.match(/^([A-Za-z][\w-]*)\s*\[(.*?)\](?:::([A-Za-z][\w-]*))?\s*$/)
+    const rawId = expandedRoot?.[1] ?? expandedChild?.[1] ?? compact?.[1]
+    const rawLabel = expandedRoot?.[2] ?? expandedChild?.[2] ?? compact?.[2]
+    const rawClass = compact?.[3]
+    if (!rawId || rawLabel === undefined) continue
+
     const id = rawId.replace(/[^A-Za-z0-9_]/g, '_')
     if (ids.has(id)) continue
     ids.add(id)
-    const label = rawLabel.replace(/^["']|["']$/g, '').replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\*([^*]+)\*/g, '$1').replace(/"/g, '&quot;').replace(/\s+/g, ' ').trim().slice(0, 180)
+    const label = rawLabel.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\\n/g, ' ').replace(/\\\\(["'])/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/"/g, '&quot;').replace(/\s+/g, ' ').trim().slice(0, 180)
     const indent = rawLine.search(/\S/)
     while (stack.length && stack[stack.length - 1].indent >= indent) stack.pop()
     const parent = stack[stack.length - 1]
