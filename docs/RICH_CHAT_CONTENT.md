@@ -116,7 +116,8 @@ Quadratic plots also mark detected real roots and the turning point when they fa
 Parameters are bounded and calculations happen locally in the browser.
 
 Timeline blocks accept both `tasks` and common model-generated `events` fields;
-`start_date` / `end_date` are normalized to `start` / `end`. Geological ranges
+`start_date` / `end_date` are normalized to `start` / `end`. Calendar dates in ISO or
+DD/MM/YYYY format are accepted. Geological ranges
 such as `54 MYA` and `50 MYA` are supported alongside calendar dates.
 
 Chart data must be supported by the conversation or clearly labelled as
