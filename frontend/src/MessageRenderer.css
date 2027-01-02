@@ -68,7 +68,7 @@ h1.aeris-md-heading{font-size:1.55em}h2.aeris-md-heading{font-size:1.35em}h3.aer
 .aeris-rich-source-toggle:hover{border-color:#8175d5;color:var(--aeris-rich-text,#eeeaff)}
 .aeris-rich-source{max-width:100%;margin:9px 0 0;padding:10px;overflow:auto;border-radius:6px;background:#0b0e15;color:#d4d9e4;font:11px/1.65 Consolas,"Cascadia Code",monospace;white-space:pre}
 .aeris-chart-title{margin:0 0 8px;color:var(--aeris-rich-text,#e9e6fa);font-size:13px;font-weight:650}
-.aeris-chart-canvas{width:100%;min-width:0;height:280px}
+.aeris-chart-canvas{width:100%;min-width:0;height:280px;overflow:visible}.aeris-chart-canvas .recharts-responsive-container{min-width:0}
 .aeris-chart-card .recharts-text{fill:var(--aeris-chart-axis,#aeb2c5);font-size:11px}
 .aeris-chart-card .recharts-legend-item-text{color:var(--aeris-chart-text,#e9e7f5)!important;font-size:11px}
 .aeris-venn-wrap{width:100%;max-width:440px;margin:0 auto}
