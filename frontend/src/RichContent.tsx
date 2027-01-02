@@ -815,7 +815,7 @@ export function ChartBlock({ code }: { code: string }) {
                 {series.map((item, index) => <Radar key={item.key} name={item.name ?? item.key} dataKey={item.key} stroke={item.color ?? COLORS[index % COLORS.length]} fill={item.color ?? COLORS[index % COLORS.length]} fillOpacity={0.22} />)}
                 <Tooltip contentStyle={chartStyle} formatter={(value, name) => [String(value) + (parsed.unit ?? ''), String(name)]} /><Legend /></RadarChart>
             : parsed.type === 'composed'
-              ? <ComposedChart data={data} margin={{ top: 12, right: rightAxisPresent ? 28 : 16, bottom: 8, left: 0 }}>
+              ? <ComposedChart data={data} margin={{ top: 12, right: rightAxisPresent ? 36 : 28, bottom: 12, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
                   <XAxis dataKey={xKey} type={parsed.xAxisType === 'number' || parsed.xScale === 'log' || xScale === 'time' ? 'number' : 'category'} scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} />
                   <YAxis yAxisId="left" width={leftAxisLabel ? 62 : 48} scale={leftAxisScale} domain={parsed.yAxisLeft?.min !== undefined || parsed.yAxisLeft?.max !== undefined ? [parsed.yAxisLeft?.min ?? "auto", parsed.yAxisLeft?.max ?? "auto"] : ["auto", "auto"]} stroke="var(--aeris-chart-axis, #9296aa)" label={leftAxisLabel ? { value: leftAxisLabel, angle: -90, position: "insideLeft", offset: 8 } : undefined} />
@@ -831,7 +831,7 @@ export function ChartBlock({ code }: { code: string }) {
                   })}
                 </ComposedChart>
               : parsed.type === 'bar'
-                ? <BarChart data={data} layout={parsed.layout === 'horizontal' ? 'vertical' : 'horizontal'} margin={{ top: 12, right: 16, bottom: 8, left: 0 }}>
+                ? <BarChart data={data} layout={parsed.layout === 'horizontal' ? 'vertical' : 'horizontal'} margin={{ top: 12, right: 28, bottom: 12, left: 8 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="var(--aeris-chart-grid, #36394a)" />
                     {parsed.layout === 'horizontal'
                       ? <><XAxis type="number" scale={xScale} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.xAxisLabel ? { value: parsed.xAxisLabel, position: "insideBottom", offset: -5 } : undefined} /><YAxis type="category" dataKey={xKey} width={100} stroke="var(--aeris-chart-axis, #9296aa)" label={parsed.yAxisLabel ? { value: parsed.yAxisLabel, angle: -90, position: "insideLeft" } : undefined} /></>
