@@ -18,7 +18,7 @@ export function normalizeNumericExpression(input) {
       if ((next === 'e' || next === 'E') && /^[eE][+-]?\d/.test(rest)) return match
       return previous + '*'
     })
-    .replace(/\b([A-Za-z_]\w*)\s*(?=\()/g, (match, name) => /^(?:sin|cos|tan|sqrt|abs|ln|log|exp|floor|ceil)$/i.test(name) ? name + '(' : name + '*(')
+    .replace(/\b([A-Za-z_]\w*)\s*(?=\()/g, (match, name) => /^(?:sin|cos|tan|sqrt|abs|ln|log|exp|floor|ceil)$/i.test(name) ? name : name + '*')
     .replace(/\)\s*(?=[A-Za-z_])/g, ')*')
   return source
 }
