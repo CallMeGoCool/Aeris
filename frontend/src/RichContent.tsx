@@ -361,7 +361,7 @@ function isChartSpec(value: unknown): value is ChartSpec {
   if (typeof spec.type !== 'string' || !['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'bubble', 'radar', 'composed', 'venn', 'function', 'timeline', 'calculator', 'converter'].includes(spec.type)) return false
   if (spec.layout !== undefined && !['horizontal', 'vertical'].includes(String(spec.layout))) return false
   if (spec.stacked !== undefined && typeof spec.stacked !== 'boolean') return false
-  if (spec.unit !== undefined && (typeof spec.unit !== 'string' || spec.unit.length > 24)) return false
+  if (spec.unit !== undefined && (typeof spec.unit !== 'string' || spec.unit.length > 100)) return false
   if (['xAxisLabel', 'yAxisLabel'].some((key) => spec[key] !== undefined && (typeof spec[key] !== 'string' || (spec[key] as string).length > 100))) return false
   if (spec.title !== undefined && (typeof spec.title !== 'string' || spec.title.length > 160)) return false
   if (spec.overlap !== undefined && (typeof spec.overlap !== 'string' || spec.overlap.length > 300)) return false
@@ -747,7 +747,10 @@ export function ChartBlock({ code }: { code: string }) {
   const nameKey = parsed.nameKey ?? 'label'
   const valueKey = parsed.valueKey ?? 'value'
   const defaultSeriesLabel = parsed.yAxisLabel ?? parsed.unit ?? (parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value')
-  const series = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: defaultSeriesLabel }]).slice(0, 6)
+  const rawSeries = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: defaultSeriesLabel }]).slice(0, 6)
+  const series = rawSeries.length === 1
+    ? [{ ...rawSeries[0], name: parsed.yAxisLabel ?? parsed.unit ?? rawSeries[0].name ?? defaultSeriesLabel }]
+    : rawSeries
   const chartStyle = { background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }
   return <section className="aeris-rich-card aeris-chart-card" aria-label={(parsed.title || parsed.type) + ' chart'}>
     {parsed.title && <h4 className="aeris-chart-title">{parsed.title}</h4>}
