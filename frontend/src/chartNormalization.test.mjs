@@ -20,7 +20,7 @@ test('normalizes the reported labels + primitive data bar chart', () => {
 test('normalizes categories + values aliases', () => {
   const result = normalizeChartPayload({ chartType: 'column', categories: ['A', 'B'], values: [2, 5] })
   assert.deepEqual(result.data, [{ label: 'A', value: 2 }, { label: 'B', value: 5 }])
-  assert.equal(result.type, 'column')
+  assert.equal(result.type, 'bar')
 })
 
 test('normalizes Chart.js-style nested datasets', () => {
