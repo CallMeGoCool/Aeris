@@ -44,7 +44,7 @@ function keyFromAxisLabel(label, keys) {
 function inferCategoryKey(rows, preferred) {
   const keys = Object.keys(rows[0] ?? {})
   if (preferred && keys.includes(preferred)) return preferred
-  return CATEGORY_KEYS.find((key) => keys.includes(key))
+  return keys.find((key) => CATEGORY_KEYS.some((candidate) => semanticKey(candidate) === semanticKey(key)))
     ?? keys.find((key) => rows.some((row) => typeof row[key] === 'string' && !isNumericLike(row[key])))
 }
 function inferNumericKeys(rows, categoryKey) {
@@ -484,6 +484,7 @@ export function normalizeChartPayload(value) {
   if (spec.type === undefined && (spec.chartType !== undefined || spec.kind !== undefined)) spec.type = spec.chartType ?? spec.kind
   const rawType = String(spec.type ?? spec.chartType ?? spec.kind ?? '').toLowerCase().replace(/[\s-]+/g, '_')
   if (!CHART_TYPES.has(rawType)) return spec
+  spec.type = rawType
   const aliases = {
     column: 'bar', column_chart: 'bar', histogram: 'bar', horizontal_bar: 'bar', horizontal_bars: 'bar', horizontalbar: 'bar',
     grouped_bar: 'bar', groupedbar: 'bar', stacked_bar: 'bar', stackedbar: 'bar', stacked_column: 'bar',
