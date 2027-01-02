@@ -339,3 +339,58 @@ test('preserves independent composed-axis scale and domain metadata', () => {
   assert.equal(result.yAxisLeft.max, 200)
   assert.equal(result.yAxisRight.scale, 'log')
 })
+
+
+test('normalizes uppercase and mixed-case chart field names without lowercasing user data keys', () => {
+  const result = normalizeChartPayload({
+    TYPE: 'BAR', TITLE: 'Annual Sales', XAXISLABEL: 'Year', YAXISLABEL: 'Sales',
+    DATA: [{ YEAR: '2024', SALES: 120 }, { YEAR: '2025', SALES: 150 }],
+  })
+  assert.equal(result.type, 'bar')
+  assert.equal(result.xAxisLabel, 'Year')
+  assert.equal(result.data[0].YEAR, '2024')
+  assert.equal(result.data[1].SALES, 150)
+})
+
+test('flattens nested company rows into grouped bar series and transfers legend colours', () => {
+  const result = normalizeChartPayload({
+    type: 'bar',
+    data: [
+      { year: 2022, companies: [{ name: 'Company A', value: 120 }, { name: 'Company B', value: 100 }, { name: 'Company C', value: 90 }] },
+      { year: 2023, companies: [{ name: 'Company A', value: 150 }, { name: 'Company B', value: 140 }, { name: 'Company C', value: 110 }] },
+    ],
+    legend: [
+      { title: 'Company A', color: '#FF6B6B' },
+      { title: 'Company B', color: '#4ECDC4' },
+      { title: 'Company C', color: '#FFE66D' },
+    ],
+  })
+  assert.deepEqual(result.series.map((item) => item.key), ['Company A', 'Company B', 'Company C'])
+  assert.equal(result.data[1]['Company B'], 140)
+  assert.equal(result.series[0].color, '#FF6B6B')
+})
+
+test('repairs the specific malformed legend colour property', () => {
+  const parsed = JSON.parse(repairChartJson('{"legend":[{"text":"Revenue", color}: "#FF5733"}]}'))
+  assert.equal(parsed.legend[0].color, '#FF5733')
+})
+
+test('adapts dataSeries x/y points and maps axisIndex to independent axes', () => {
+  const result = normalizeChartPayload({
+    type: 'line',
+    chartType: 'combined',
+    dataSeries: [
+      { type: 'bar', label: 'Revenue (₹ Lakhs)', axisIndex: 0, dataPoints: [{ x: 'Jan', y: 12 }, { x: 'Feb', y: 15 }] },
+      { type: 'line', label: 'Customer Count', axisIndex: 1, dataPoints: [{ x: 'Jan', y: 1200 }, { x: 'Feb', y: 1500 }] },
+    ],
+    axes: [
+      { type: 'categorical', label: 'Month' },
+      { type: 'linear', orientation: 'vertical_left', min: 0, max: 45, unit: '₹ Lakhs' },
+      { type: 'linear', orientation: 'vertical_right', min: 1200, max: 6800, unit: 'Customers' },
+    ],
+  })
+  assert.equal(result.type, 'composed')
+  assert.deepEqual(result.data, [{ label: 'Jan', Revenue___Lakhs: 12, Customer_Count: 1200 }, { label: 'Feb', Revenue___Lakhs: 15, Customer_Count: 1500 }])
+  assert.deepEqual(result.series.map((item) => item.axis), ['left', 'right'])
+  assert.equal(result.yAxisRight.max, 6800)
+})
