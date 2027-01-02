@@ -420,7 +420,15 @@ function isChartSpec(value: unknown): value is ChartSpec {
   })
 }
 function parseTimelinePosition(value: string): number {
-  const geological = value.trim().replace(/^~\s*/, '').match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
+  const trimmed = value.trim()
+  const dayFirst = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (dayFirst) {
+    const day = Number(dayFirst[1]), month = Number(dayFirst[2]), year = Number(dayFirst[3])
+    const date = new Date(year, month - 1, day)
+    if (date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day) return date.getTime()
+    return Number.NaN
+  }
+  const geological = trimmed.replace(/^~\s*/, '').match(/^(\d+(?:\.\d+)?)\s*(MYA|MA|KYA|KA)$/i)
   if (geological) {
     const scale = /^(MYA|MA)$/i.test(geological[2]) ? 1_000_000 : 1_000
     return -Number(geological[1]) * scale
@@ -436,6 +444,55 @@ function formatTimelinePosition(value: number, reference: string): string {
   }
   return new Date(value).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
+function normalizeMultiExpressionPlot(spec: Record<string, unknown>): Record<string, unknown> {
+  if (spec.type !== 'line' || !Array.isArray(spec.expressions) || spec.expressions.length < 1 || spec.expressions.length > 6) return spec
+  const min = Number(spec.rangeXMin ?? spec.xMin ?? -Math.PI * 2)
+  const max = Number(spec.rangeXMax ?? spec.xMax ?? Math.PI * 2)
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) return spec
+  const compiled = spec.expressions.map((raw, index) => {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const item = raw as Record<string, unknown>
+    if (typeof item.function !== 'string' || item.function.length > 300) return null
+    // Accept only a small, explicit Math.* subset, then hand it to Aeris'
+    // arithmetic parser. No generated JavaScript is evaluated.
+    const expression = item.function
+      .replace(/\\bMath\\.(sin|cos|tan|sqrt|abs|log|exp)\\b/gi, '$1')
+      .replace(/\\bMath\\.PI\\b/g, 'pi')
+    try {
+      const fn = compileNumericExpression(expression, new Set(['x']))
+      const rawName = typeof item.name === 'string' ? item.name : expression
+      const name = rawName.replace(/\\$/g, '').replace(/\\\\(?:sin|cos|tan)/g, (token) => token.slice(1)).slice(0, 80)
+      return { key: 'series_' + (index + 1), name, fn }
+    } catch { return null }
+  })
+  if (compiled.some((item) => item === null)) return spec
+  const valid = compiled as Array<{ key: string; name: string; fn: (variables: Record<string, number>) => number }>
+  const count = 240
+  const data = Array.from({ length: count + 1 }, (_, index) => {
+    const x = min + (max - min) * index / count
+    const row: Record<string, number> = { x }
+    for (const item of valid) {
+      try {
+        const y = item.fn({ x })
+        row[item.key] = Number.isFinite(y) && Math.abs(y) < 1e9 ? y : Number.NaN
+      } catch { row[item.key] = Number.NaN }
+    }
+    return row
+  })
+  const labelMeta = spec.labels && typeof spec.labels === 'object' && !Array.isArray(spec.labels)
+    ? spec.labels as Record<string, unknown> : {}
+  return {
+    ...spec,
+    type: 'line',
+    data,
+    xKey: 'x',
+    xAxisType: 'number',
+    xAxisLabel: spec.xAxisLabel ?? labelMeta.xAxisLabel ?? 'x',
+    yAxisLabel: spec.yAxisLabel ?? labelMeta.yAxisLabel ?? 'Amplitude',
+    series: valid.map(({ key, name }) => ({ key, name })),
+  }
+}
+
 function normalizeChartSpec(value: unknown): unknown {
   const normalizedInput = normalizeChartPayload(value)
   if (!normalizedInput || typeof normalizedInput !== 'object' || Array.isArray(normalizedInput)) return normalizedInput
@@ -452,6 +509,7 @@ function normalizeChartSpec(value: unknown): unknown {
   const normalizedSpec = alias
     ? { ...spec, type: alias.type, ...(alias.stacked ? { stacked: true } : {}), ...(alias.layout ? { layout: alias.layout } : {}) }
     : spec
+  if (normalizedSpec.type === 'line' && Array.isArray(normalizedSpec.expressions)) return normalizeMultiExpressionPlot(normalizedSpec)
   if (normalizedSpec.type !== 'timeline') return normalizedSpec
   const timelineSpec = normalizedSpec as Record<string, unknown>
   const rawTasks = Array.isArray(timelineSpec.tasks) ? timelineSpec.tasks : Array.isArray(timelineSpec.events) ? timelineSpec.events : []
