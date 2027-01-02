@@ -7,7 +7,7 @@ import {
   ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis, LabelList, ReferenceLine, ReferenceDot,
 } from 'recharts'
 import { normalizeChartPayload, repairChartJson } from './chartNormalization.js'
-import { compileNumericExpression } from './numericExpression.js'
+import { compileNumericExpression, normalizeNumericExpression } from './numericExpression.js'
 import 'katex/dist/katex.min.css'
 
 const COLORS = ['#8b7cff', '#35b8a5', '#f0a35e', '#e477a6', '#6da8e8', '#b3a0e8']
@@ -607,8 +607,12 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
   const [values, setValues] = useState<Record<string, number>>(() => Object.fromEntries(parameters.map((item) => [item.key, item.default])))
   useEffect(() => setValues(Object.fromEntries(parameters.map((item) => [item.key, item.default]))), [parameters])
   const compiled = useMemo(() => {
-    try { return { fn: compileNumericExpression(spec.expression ?? '', new Set(['x', ...parameters.map((item) => item.key)])), error: '' } }
-    catch (reason) { return { fn: null, error: reason instanceof Error ? reason.message : 'Invalid expression.' } }
+    try {
+      const displayExpression = normalizeNumericExpression(spec.expression ?? '')
+      return { fn: compileNumericExpression(spec.expression ?? '', new Set(['x', ...parameters.map((item) => item.key)])), displayExpression, error: '' }
+    } catch (reason) {
+      return { fn: null, displayExpression: spec.expression ?? '', error: reason instanceof Error ? reason.message : 'Invalid expression.' }
+    }
   }, [spec.expression, parameters])
   const data = useMemo(() => {
     if (!compiled.fn) return []
@@ -652,7 +656,7 @@ function FunctionPlot({ spec }: { spec: ChartSpec }) {
   }, [compiled, data, spec.expression])
   return <section className="aeris-rich-card aeris-chart-card aeris-function-plot" aria-label="Interactive function plot">
     {spec.title && <h4 className="aeris-chart-title">{spec.title}</h4>}
-    <div className="aeris-function-expression"><span>y =</span> <code>{spec.expression}</code></div>
+    <div className="aeris-function-expression"><span>y =</span> <code>{compiled.displayExpression}</code></div>
     {compiled.error
       ? <div className="aeris-rich-error">Could not plot this expression: {compiled.error}</div>
       : <div className="aeris-chart-canvas"><ResponsiveContainer width="100%" height={280}>
