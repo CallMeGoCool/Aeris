@@ -56,11 +56,10 @@ export function normalizeGeometrySpec(value) {
       let x = raw.x, y = raw.y
       if (vertices.length) {
         const nearest = vertices.map((point) => ({ point, distance: Math.hypot(point.x - x, point.y - y) })).sort((left, right) => left.distance - right.distance)[0]
-        if (nearest.distance <= 60) {
-          x = nearest.point.x
-          y = nearest.point.y
-          vertexNames.set(text.match(/^[A-Za-z]/)?.[0].toUpperCase() ?? text, { x, y })
-        }
+        if (nearest.distance > 60) continue
+        x = nearest.point.x
+        y = nearest.point.y
+        vertexNames.set(text.match(/^[A-Za-z]/)?.[0].toUpperCase() ?? text, { x, y })
       }
       labels.push({ x, y, text })
     }
@@ -74,7 +73,7 @@ export function normalizeGeometrySpec(value) {
     return text && pair ? { text, a: pair[1].toUpperCase(), b: pair[2].toUpperCase() } : null
   }).filter(Boolean)
 
-  if (vertices.length === 3 && dimensionPairs.length) {
+  if (vertices.length === 3 && vertexNames.size > 0 && dimensionPairs.length) {
     const needed = [...new Set(dimensionPairs.flatMap((item) => [item.a, item.b]))]
     const unassigned = vertices.filter((point) => ![...vertexNames.values()].some((known) => known.x === point.x && known.y === point.y))
     for (const name of needed) {
