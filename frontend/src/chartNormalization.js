@@ -101,7 +101,7 @@ export function normalizeChartPayload(value) {
         : Array.isArray(spec.y_values) ? spec.y_values : null
 
   if (rawRows && rawRows.length > 0 && !isRecord(rawRows[0])) {
-    const values = rawRows.map(toNumberOrNull)
+    const values = rawRows.map(toChartValue)
     const categoryLabels = labels ?? (Array.isArray(spec.x) ? spec.x : null)
     spec.data = values.map((item, index) => ({ [xKey]: labelAt(categoryLabels, index), value: item }))
     spec.xKey = xKey
