@@ -429,6 +429,7 @@ test('normalizes bubble charts wrapped in a single named dataset', () => {
     type: 'scatter',
     xAxis: { label: 'GDP per capita ($)' },
     yAxis: { label: 'Life expectancy (years)' },
+    sizeScale: 10,
     datasets: [{
       name: 'Country Data',
       data: [
