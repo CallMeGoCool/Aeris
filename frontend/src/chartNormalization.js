@@ -112,7 +112,7 @@ function canonicalizeChartSpec(source) {
     spec.data = canonicalizeFields(spec.data, { labels: 'labels', datasets: 'datasets' })
   }
   if (Array.isArray(spec.series)) spec.series = spec.series.map((item) => canonicalizeFields(item, {
-    datakey: 'key', axisindex: 'axisIndex', yaxisi d: 'yAxisId', label: 'label',
+    datakey: 'key', axisindex: 'axisIndex', yaxisid: 'yAxisId', label: 'label',
   }))
   if (Array.isArray(spec.dataSeries)) spec.dataSeries = spec.dataSeries.map((item) => canonicalizeFields(item, {
     datapoints: 'dataPoints', signalname: 'signalName', label: 'label', name: 'name',
