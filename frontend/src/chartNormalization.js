@@ -138,7 +138,7 @@ export function repairChartJson(source) {
     }
     if (depth > 0) {
       const comma = /,\s*$/.test(line)
-      lines[index] = (comma ? line.replace(/,\\s*$/, '') : line) + '}'.repeat(Math.min(depth, 3)) + (comma ? ',' : '')
+      lines[index] = (comma ? line.replace(/,\s*$/, '') : line) + '}'.repeat(Math.min(depth, 3)) + (comma ? ',' : '')
     }
   }
   text = lines.join('\n')
