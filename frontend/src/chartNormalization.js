@@ -33,7 +33,7 @@ const semanticKey = (key) => String(key).toLowerCase().replace(/[^a-z0-9]/g, '')
 const CATEGORY_KEYS = ['label', 'name', 'category', 'date', 'time', 'timestamp', 'year', 'month', 'quarter', 'period', 'week', 'day', 'hour', 'state', 'country', 'region', 'city', 'attribute', 'dimension', 'metric', 'factor', 'skill', 'product', 'productname', 'brand', 'model', 'team', 'company', 'department', 'symbol', 'ticker', 'platform', 'device', 'group', 'id', 'zip', 'postalcode']
 const X_SEMANTICS = ['gdppercapita', 'income', 'revenue', 'sales', 'distance', 'temperature', 'time', 'date', 'year', 'month', 'hours', 'age', 'x']
 const Y_SEMANTICS = ['lifeexpectancy', 'growthrate', 'profitmargin', 'percentage', 'rate', 'score', 'height', 'speed', 'y']
-const SIZE_SEMANTICS = ['population', 'populationbillions', 'size', 'volume', 'magnitude', 'weight', 'z']
+const SIZE_SEMANTICS = ['population', 'populationbillions', 'size', 'volume', 'magnitude', 'weight', 'radius', 'bubbleSize', 'z']
 
 function keyFromAxisLabel(label, keys) {
   if (typeof label !== 'string' || !label.trim()) return undefined
@@ -92,7 +92,7 @@ function canonicalizeFields(record, aliases) {
 }
 function canonicalizeChartSpec(source) {
   const spec = canonicalizeFields(source, {
-    type: 'type', kind: 'kind', charttype: 'chartType', title: 'title', data: 'data', labels: 'labels', values: 'values', datasets: 'datasets', series: 'series', axes: 'axes', legend: 'legend', datapoints: 'dataPoints', dataseries: 'dataSeries',
+    type: 'type', kind: 'kind', charttype: 'chartType', title: 'title', data: 'data', labels: 'labels', values: 'values', datasets: 'datasets', series: 'series', axes: 'axes', legend: 'legend', datapoints: 'dataPoints', dataseries: 'dataSeries', expressions: 'expressions', rangexmin: 'rangeXMin', rangexmax: 'rangeXMax',
     xaxislabel: 'xAxisLabel', yaxislabel: 'yAxisLabel', xaxis: 'xAxis', yaxis: 'yAxis',
     xkey: 'xKey', ykey: 'yKey', sizekey: 'sizeKey', namekey: 'nameKey',
     valuekey: 'valueKey', yaxisleft: 'yAxisLeft', yaxisright: 'yAxisRight',
@@ -116,11 +116,56 @@ function canonicalizeChartSpec(source) {
     name: 'name', label: 'label', title: 'title', text: 'text', color: 'color',
   }))
   if (Array.isArray(spec.dataSeries)) spec.dataSeries = spec.dataSeries.map((item) => canonicalizeFields(item, {
-    datapoints: 'dataPoints', signalname: 'signalName', label: 'label', name: 'name',
+    datapoints: 'dataPoints', signalname: 'signalName', label: 'label', name: 'name', color: 'color',
     axisindex: 'axisIndex', yaxisid: 'yAxisId',
   }))
   return spec
 }
+function normalizeBubbleSeries(spec) {
+  if (spec.type !== 'bubble' || !Array.isArray(spec.series) || spec.series.length < 1 || spec.series.length > 6) return false
+  if (!spec.series.every((item) => isRecord(item) && Array.isArray(item.dataPoints) && item.dataPoints.length === 1)) return false
+  const rows = []
+  const series = []
+  for (let index = 0; index < spec.series.length; index += 1) {
+    const item = spec.series[index]
+    const point = item.dataPoints[0]
+    if (!isRecord(point) || !isNumericLike(point.x) || !isNumericLike(point.y)) return false
+    const radius = point.radius ?? point.size ?? point.z
+    if (!isNumericLike(radius)) return false
+    const label = String(item.name ?? item.label ?? 'Point ' + (index + 1)).slice(0, 80)
+    rows.push({ label, x: toChartValue(point.x), y: toChartValue(point.y), radius: toChartValue(radius) })
+    series.push({ key: cleanKey(label, 'point_' + (index + 1)), name: label })
+  }
+  spec.data = rows
+  spec.xKey = 'x'
+  spec.yKey = 'y'
+  spec.sizeKey = 'radius'
+  spec.nameKey = 'label'
+  spec.series = series
+  delete spec.datasets
+  return true
+}
+
+function normalizeLabelObjectRows(spec, labels) {
+  if (!Array.isArray(labels) || !labels.length || !labels.every(isRecord)) return false
+  if (!['bar', 'pie', 'donut'].includes(spec.type)) return false
+  const rows = []
+  for (const item of labels) {
+    const label = item.name ?? item.label ?? item.category
+    const value = spec.type === 'pie' || spec.type === 'donut'
+      ? item.percentage ?? item.value ?? item.count
+      : item.value ?? item.count ?? item.amount ?? item.percentage
+    if ((typeof label !== 'string' && typeof label !== 'number') || !isNumericLike(value)) return false
+    rows.push({ label: String(label).slice(0, 100), value: toChartValue(value) })
+  }
+  spec.data = rows
+  spec.xKey = 'label'
+  spec.yKey = 'value'
+  spec.nameKey = 'label'
+  spec.valueKey = 'value'
+  return true
+}
+
 function normalizeDataSeries(spec) {
   if (!Array.isArray(spec.dataSeries) || spec.dataSeries.length < 1 || spec.dataSeries.length > 6) return false
   const allPoints = spec.dataSeries.map((item) => item?.dataPoints)
@@ -506,6 +551,7 @@ export function normalizeChartPayload(value) {
   normalizeAxisMetadata(spec)
   normalizeAxesArray(spec)
   normalizeDataSeries(spec)
+  normalizeBubbleSeries(spec)
 
   const nested = isRecord(spec.data) ? spec.data : null
   const labels = Array.isArray(spec.labels) ? spec.labels
@@ -514,6 +560,7 @@ export function normalizeChartPayload(value) {
         : Array.isArray(spec.x_values) ? spec.x_values
           : Array.isArray(nested?.labels) ? nested.labels : null
   const xKey = cleanKey(spec.xKey ?? spec.x_key ?? 'label', 'label')
+  if (!Array.isArray(spec.data)) normalizeLabelObjectRows(spec, labels)
   const dataAsSeries = Array.isArray(spec.data) && spec.data.length > 0 && spec.data.length <= 6
     && spec.data.every((item) => isRecord(item) && (Array.isArray(item.values) || Array.isArray(item.data))
       && (typeof item.name === 'string' || typeof item.label === 'string' || typeof item.key === 'string'))
@@ -522,7 +569,11 @@ export function normalizeChartPayload(value) {
       : Array.isArray(spec.series) && spec.series.some((item) => isRecord(item) && (Array.isArray(item.data) || Array.isArray(item.values))) ? spec.series
         : dataAsSeries ? spec.data : null
 
-  if (datasets) {
+  if (datasets && spec.type === 'bubble' && datasets.length === 1 && Array.isArray(datasets[0]?.data)
+    && datasets[0].data.length > 0 && datasets[0].data.every((row) => isRecord(row))) {
+    spec.data = datasets[0].data
+    delete spec.datasets
+  } else if (datasets) {
     if (datasets.length < 1 || datasets.length > 6 || !datasets.every((item) => isRecord(item) && (Array.isArray(item.data) || Array.isArray(item.values)))) return spec
     const result = transposeDatasets(datasets, labels, xKey)
     spec.data = result.rows
