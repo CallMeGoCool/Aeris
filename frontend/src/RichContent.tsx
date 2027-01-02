@@ -242,10 +242,10 @@ function normalizeMermaidSource(source: string): string {
   // Convert standalone // comments to Mermaid's %% syntax. Only whole comment
   // lines are rewritten, so URLs and quoted label text remain untouched.
   return source
-    .replace(/^([ \\t]*)\\/\\/(.*)$/gm, '$1%%$2')
-    .replace(/\\\\?<br\\s*\\/?\\s*>?/gi, ' · ')
-    .replace(/\\u00a0/g, ' ')
-    .replace(/[\\u200b\\u200c\\u200d\\ufeff]/g, '')
+    .replace(/^([ \t]*)\/\/(.*)$/gm, '$1%%$2')
+    .replace(/\\?<br\s*\/?\s*>?/gi, ' · ')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u200b\u200c\u200d\ufeff]/g, '')
 }
 
 function normalizeMermaidCompatibility(source: string): string {
