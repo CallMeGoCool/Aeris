@@ -239,11 +239,13 @@ export function MermaidBlock({ code }: { code: string }) {
 }
 
 function normalizeMermaidSource(source: string): string {
-  // Models occasionally mix HTML line breaks into Mermaid labels. Mermaid's
-  // parser rejects those tags (and some outputs omit the closing >), so turn
-  // them into plain separators before parsing. This never changes the source
-  // shown to the user or copied from the diagram card.
-  return source.replace(/\\?<br\s*\/?\s*>?/gi, ' · ').replace(/\u00a0/g, ' ').replace(/[\u200b\u200c\u200d\ufeff]/g, '')
+  // Convert standalone // comments to Mermaid's %% syntax. Only whole comment
+  // lines are rewritten, so URLs and quoted label text remain untouched.
+  return source
+    .replace(/^([ \\t]*)\\/\\/(.*)$/gm, '$1%%$2')
+    .replace(/\\\\?<br\\s*\\/?\\s*>?/gi, ' · ')
+    .replace(/\\u00a0/g, ' ')
+    .replace(/[\\u200b\\u200c\\u200d\\ufeff]/g, '')
 }
 
 function normalizeMermaidCompatibility(source: string): string {
