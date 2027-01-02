@@ -544,6 +544,7 @@ export function normalizeChartPayload(value) {
     stacked_area: 'area', stackedarea: 'area', combo: 'composed', combination: 'composed', combined: 'composed', mixed: 'composed',
   }
   if (aliases[rawType]) spec.type = aliases[rawType]
+  if (spec.type === 'scatter' && (spec.sizeKey !== undefined || spec.sizeScale !== undefined || spec.bubbleSizeScale !== undefined)) spec.type = 'bubble'
   if (/^horizontal/.test(rawType)) spec.layout = 'horizontal'
   if (/^stacked/.test(rawType)) spec.stacked = true
   if (spec.title === undefined && typeof spec.name === 'string') spec.title = spec.name
