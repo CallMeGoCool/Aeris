@@ -51,8 +51,8 @@ function inferSimpleGeometryFromMermaid(code: string): string | null {
   if (triangle) {
     return JSON.stringify({
       type: 'geometry', title: 'Right-angled triangle ABC',
-      shapes: [{ type: 'polygon', points: [{ x: 130, y: 300 }, { x: 130, y: 100 }, { x: 390, y: 100 }] }],
-      textLabels: [{ x: 130, y: 300, text: 'A' }, { x: 130, y: 100, text: 'B' }, { x: 390, y: 100, text: 'C' }],
+      shapes: [{ type: 'polygon', points: [{ x: 120, y: 280 }, { x: 120, y: 100 }, { x: 360, y: 100 }] }],
+      textLabels: [{ x: 120, y: 280, text: 'A' }, { x: 120, y: 100, text: 'B' }, { x: 360, y: 100, text: 'C' }],
       dimensionLabels: [{ position: 'side_AB', label: 'AB = 3 cm' }, { position: 'side_BC', label: 'BC = 4 cm' }, { position: 'side_AC', label: 'AC = 5 cm' }],
       annotations: [{ type: 'right_angle_marker' }],
     })
