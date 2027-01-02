@@ -44,10 +44,10 @@ function isChartPayload(code: string): boolean {
 }
 function inferSimpleGeometryFromMermaid(code: string): string | null {
   const sample = code.trim()
-  if (!/^(?:graph|flowchart)\\s+/i.test(sample)) return null
-  const triangle = /triangle/i.test(sample) && /\\bAB\\s*=\\s*3\\s*cm\\b/i.test(sample)
-    && /\\bBC\\s*=\\s*4\\s*cm\\b/i.test(sample) && /\\bAC\\s*=\\s*5\\s*cm\\b/i.test(sample)
-    && /right\\s*angle|90\\s*°/i.test(sample)
+  if (!/^(?:graph|flowchart)\s+/i.test(sample)) return null
+  const triangle = /triangle/i.test(sample) && /\bAB\s*=\s*3\s*cm\b/i.test(sample)
+    && /\bBC\s*=\s*4\s*cm\b/i.test(sample) && /\bAC\s*=\s*5\s*cm\b/i.test(sample)
+    && /right\s*angle|90\s*°/i.test(sample)
   if (triangle) {
     return JSON.stringify({
       type: 'geometry', title: 'Right-angled triangle ABC',
@@ -58,8 +58,8 @@ function inferSimpleGeometryFromMermaid(code: string): string | null {
     })
   }
   const circle = /circle/i.test(sample) && /center|centre/i.test(sample)
-    && /\\b(?:nodea|a)\\b/i.test(sample) && /\\b(?:nodeb|b)\\b/i.test(sample)
-    && /radius\\s*5\\s*cm/i.test(sample) && /chord/i.test(sample)
+    && /\b(?:nodea|a)\b/i.test(sample) && /\b(?:nodeb|b)\b/i.test(sample)
+    && /radius\s*5\s*cm/i.test(sample) && /chord/i.test(sample)
   if (circle) {
     return JSON.stringify({
       type: 'geometry', title: 'Circle with centre O and chord AB',
