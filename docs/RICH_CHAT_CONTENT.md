@@ -78,11 +78,12 @@ Supported data-chart types:
 - `scatter`, `bubble`, `radar`
 - `venn` (two or three sets, including subset relationships)
 - Common aliases such as `column`, `histogram`, `horizontal_bar`, `stacked_bar`, `stacked_area`, `doughnut`, `spline`, `scatterplot` and `bubble_chart` are normalized to supported renderers.
-- Chart payloads can use row objects (`data: [{label, value}]`), parallel `labels` + `data` / `values` arrays, `categories` + `values`, `x` + `y` coordinate arrays, category-to-value objects, or Chart.js-style `labels` + `datasets`. Dataset arrays are transposed into shared rows without dropping categories; uneven series are padded with null values.
-- Row-oriented inputs infer common category and numeric fields (for example `year` + `population`) when explicit `xKey` / `yKey` fields are absent.
+- Chart payloads can use row objects (`data: [{label, value}]`), parallel `labels` + `data` / `values` arrays, `categories` + `values`, `x` + `y` coordinate arrays, scatter `dataPoints` (`[{x, y}]`), category-to-value objects, or Chart.js-style `labels` + `datasets`.
+- Multiple series can be expressed as datasets or named entries such as `data: [{name: "Solar", values: [...]}, ...]`; these are transposed into shared category rows. Uneven series are padded with null values rather than dropped.
+- Row-oriented inputs infer common category and numeric fields (for example `year` + `population`). Nested cells shaped like `{value, color}` are flattened into numeric series while retaining valid series colours.
 - Bar charts support horizontal orientation and grouped or stacked series; area charts support stacked series. Bubble charts use `x`, `y` and optional `z` (or `sizeKey`) values.
-- Axis labels are supported through `xAxisLabel` and `yAxisLabel`.
-- Minor unambiguous JSON formatting slips (such as an extra quote after a numeric value or trailing commas) are repaired before chart parsing. Arbitrary JavaScript is never evaluated. The pure chart normaliser has a dependency-free Node regression suite (`npm run test:charts`) covering the common payload conventions above.
+- Axis labels are supported through `xAxisLabel` and `yAxisLabel`. A single-series legend uses the Y-axis label or unit as its descriptive series name, and units are shown in hover tooltips.
+- Minor unambiguous JSON formatting slips (such as an extra quote after a numeric value, trailing commas, or a missing outer brace on a clearly delimited one-line year row) are repaired before chart parsing. Arbitrary JavaScript is never evaluated. The pure chart normaliser has a dependency-free Node regression suite (`npm run test:charts`) covering the common payload conventions above.
 
 Additional interactive chart blocks:
 
