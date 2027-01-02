@@ -250,18 +250,21 @@ function normalizeChartRows(spec, rows, labels, xKey) {
   if (!isRecord(first)) return
   const categoryKey = inferCategoryKey(rows, spec.xKey ?? spec.x_key ?? xKey)
   const numericKeys = inferNumericKeys(rows, categoryKey)
-  if (categoryKey && !spec.xKey) spec.xKey = categoryKey
-  if (!categoryKey && ['line', 'area', 'composed'].includes(spec.type) && Object.keys(first).includes('x') && Object.keys(first).includes('y')) {
-    spec.xKey = 'x'
-    spec.yKey = spec.yKey ?? 'y'
-    if (!Array.isArray(spec.series) || !spec.series.length) spec.series = [{ key: spec.yKey, name: spec.yAxisLabel ?? spec.unit ?? spec.yKey }]
-  }
-  const xValues = spec.xKey ? rows.map((row) => row[spec.xKey]) : []
-  if (spec.xAxisType === undefined && xValues.length && xValues.every((item) => isNumericLike(item))) spec.xAxisType = 'number'
   if (spec.type === 'bubble') {
+    // The category field names each bubble; it is not automatically the X axis.
     inferBubbleAxes(spec, rows, categoryKey, numericKeys)
     return
   }
+  if (categoryKey && !spec.xKey) spec.xKey = categoryKey
+  if (!categoryKey && ['line', 'area', 'composed'].includes(spec.type) && numericKeys.length >= 2) {
+    spec.xKey = spec.xKey ?? numericKeys[0]
+    spec.yKey = spec.yKey ?? numericKeys[1]
+    if (!Array.isArray(spec.series) || !spec.series.length) {
+      spec.series = numericKeys.slice(1, 7).map((key) => ({ key, name: key }))
+    }
+  }
+  const xValues = spec.xKey ? rows.map((row) => row[spec.xKey]) : []
+  if (spec.xAxisType === undefined && xValues.length && xValues.every((item) => isNumericLike(item))) spec.xAxisType = 'number'
   if (spec.type === 'scatter') {
     if (!spec.xKey && numericKeys.length >= 2) spec.xKey = numericKeys[0]
     if (!spec.yKey && numericKeys.length >= 2) spec.yKey = numericKeys[1]
@@ -364,7 +367,8 @@ export function normalizeChartPayload(value) {
         if (isRecord(item) && isNumericLike(item.value)) {
           row[key] = toChartValue(item.value)
           if (typeof item.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(item.color)) nestedColors[key] = item.color
-        } else {
+        } else if (typeof item === 'string' && isNumericLike(item)
+          && !CATEGORY_KEYS.includes(key.toLowerCase()) && key !== spec.xKey && key !== spec.x_key) {
           row[key] = toChartValue(item)
         }
       }
