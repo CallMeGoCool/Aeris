@@ -763,10 +763,11 @@ export function ChartBlock({ code }: { code: string }) {
   const xKey = parsed.xKey ?? 'label'
   const nameKey = parsed.nameKey ?? 'label'
   const valueKey = parsed.valueKey ?? 'value'
-  const defaultSeriesLabel = parsed.yAxisLabel ?? parsed.unit ?? (parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value')
+  const valueAxisLabel = parsed.layout === 'horizontal' ? parsed.xAxisLabel : parsed.yAxisLabel
+  const defaultSeriesLabel = valueAxisLabel ?? parsed.unit ?? (parsed.yKey && parsed.yKey !== 'value' ? parsed.yKey : 'Value')
   const rawSeries = (parsed.series?.length ? parsed.series : [{ key: parsed.yKey ?? 'value', name: defaultSeriesLabel }]).slice(0, 6)
   const series = rawSeries.length === 1
-    ? [{ ...rawSeries[0], name: parsed.yAxisLabel ?? parsed.unit ?? rawSeries[0].name ?? defaultSeriesLabel }]
+    ? [{ ...rawSeries[0], name: valueAxisLabel ?? parsed.unit ?? rawSeries[0].name ?? defaultSeriesLabel }]
     : rawSeries
   const chartStyle = { background: 'var(--aeris-chart-tooltip-bg, #171b28)', border: '1px solid var(--aeris-chart-border, #3c4055)', borderRadius: 8, color: 'var(--aeris-chart-text, #e9e7f5)' }
   const numericValues = (key: string) => data.map((row) => row[key]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value))
